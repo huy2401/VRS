@@ -77,7 +77,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="14 12"/>
+            <Setter Property="Padding" Value="12 10"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -251,6 +251,184 @@
         <Style Selector="Button.action-approve-correction-btn:pointerover">
             <Setter Property="Background" Value="#DBEAFE"/>
             <Setter Property="BorderBrush" Value="#1D4ED8"/>
+        </Style>
+
+        <!-- Folder Toggle Button trong Dòng Cha -->
+        <Style Selector="Button.folder-toggle-btn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.folder-toggle-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#15000000"/>
+        </Style>
+
+        <!-- Custom Template cho DataGridRow trên bảng Danh sách Báo cáo:
+             - Dòng con (Child row): Hiển thị bình thường theo từng cột với DataGridCellsPresenter.
+             - Dòng cha (Group Header): Hợp nhất toàn bộ các cột sau cột đầu tiên, không có bất kỳ đường kẻ dọc nào chia cắt, nội dung tên báo cáo & huy hiệu trạng thái tràn ngang thoải mái theo toàn bộ chiều rộng bảng. -->
+        <Style Selector="DataGrid#ReportsDataGrid DataGridRow">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Template">
+                <ControlTemplate TargetType="DataGridRow">
+                    <Border x:Name="RowBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="0 0 0 1"
+                            x:DataType="models:ReportItem">
+                        <Panel>
+                            <!-- 1. DÒNG CON & ĐƠN LẺ: Render các cell theo từng cột của DataGrid bình thường -->
+                            <DataGridCellsPresenter x:Name="PART_CellsPresenter"
+                                                    IsVisible="{Binding !IsGroupHeader}"/>
+
+                            <!-- 2. DÒNG CHA (GROUP HEADER): Merge toàn bộ bảng, chỉ chừa cột checkbox đầu tiên -->
+                            <Grid x:Name="GroupHeaderPresenter"
+                                  IsVisible="{Binding IsGroupHeader}"
+                                  MinHeight="36">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Cột 0: CheckBox (Khớp chính xác độ rộng của cột đầu tiên) -->
+                                <Panel Grid.Column="0">
+                                    <!-- CheckBox Panel (Khớp chính xác cột Checkbox Width 50) -->
+                                    <Border Width="50"
+                                            IsVisible="{Binding #RootWindow.((vm:MainViewModel)DataContext).IsSelectionColumnVisible}"
+                                            VerticalAlignment="Stretch">
+                                        <Panel Width="50" HorizontalAlignment="Center">
+                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
+                                            <Rectangle Width="1"
+                                                       Fill="#CBD5E1"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Stretch"/>
+                                        </Panel>
+                                    </Border>
+
+
+                                </Panel>
+
+                                <!-- Cột 1: Nội dung hợp nhất (Icon thư mục + Tên biểu mẫu + Huy hiệu số lượng) tràn ngang toàn bộ chiều rộng còn lại -->
+                                <Panel Grid.Column="1" VerticalAlignment="Center" Margin="8 0">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <!-- Khung icon thư mục cố định Width=26 -->
+                                        <Border Width="26" Height="26" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <Button Classes="folder-toggle-btn"
+                                                    Click="OnToggleGroupExpandClick" 
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="Bấm vào thư mục để mở rộng hoặc thu gọn các kỳ báo cáo"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding GroupFolderIcon}" 
+                                                           FontSize="18" 
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                            </Button>
+                                        </Border>
+
+                                        <!-- Tên biểu mẫu cha -->
+                                        <TextBlock Text="{Binding ObjName}" 
+                                                   FontSize="14" 
+                                                   FontWeight="SemiBold" 
+                                                   Foreground="#0F172A" 
+                                                   VerticalAlignment="Center" 
+                                                   Cursor="Hand"
+                                                   ToolTip.Tip="Bấm để mở rộng hoặc thu gọn các kỳ báo cáo"
+                                                   PointerPressed="OnGroupHeaderNamePointerPressed"/>
+
+                                        <!-- Huy hiệu thông báo mới cho dòng cha (Đặt ở đầu, trước các phần trạng thái) -->
+                                        <Border Background="#EF4444"
+                                                BorderBrush="#DC2626"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="7 2"
+                                                VerticalAlignment="Center"
+                                                IsVisible="{Binding HasNewNotification}"
+                                                ToolTip.Tip="Có thông báo mới liên quan đến biểu mẫu này">
+                                            <TextBlock Text="{Binding NewNotificationBadgeText}"
+                                                       Foreground="#FFFFFF"
+                                                       FontSize="11"
+                                                       FontWeight="Bold"/>
+                                        </Border>
+
+                                        <!-- Huy hiệu trạng thái nhóm -->
+                                        <ItemsControl ItemsSource="{Binding StatusSummaries}" 
+                                                      VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" Spacing="8"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="models:StatusCountSummary">
+                                                    <Border Background="{Binding BackgroundBrush}" 
+                                                            BorderBrush="{Binding BorderBrush}" 
+                                                            BorderThickness="1" 
+                                                            CornerRadius="10" 
+                                                            Padding="8 3" 
+                                                            VerticalAlignment="Center" 
+                                                            ToolTip.Tip="{Binding DisplayText}">
+                                                        <TextBlock Text="{Binding DisplayText}" 
+                                                                   Foreground="{Binding ForegroundBrush}" 
+                                                                   FontSize="11" 
+                                                                   FontWeight="Bold"/>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Panel>
+                            </Grid>
+
+                            <DataGridDetailsPresenter x:Name="PART_DetailsPresenter"/>
+                        </Panel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+
+        <Style Selector="DataGrid#ReportsDataGrid DataGridRow:pointerover">
+            <Setter Property="Background" Value="#F8FAFC"/>
+        </Style>
+        <Style Selector="DataGrid#ReportsDataGrid DataGridRow:selected">
+            <Setter Property="Background" Value="#EFF6FF"/>
+        </Style>
+
+        <!-- Vô hiệu hóa hover trên Header không cho sort -->
+        <Style Selector="DataGridColumnHeader.no-sort">
+            <Setter Property="Cursor" Value="Arrow"/>
+        </Style>
+        <Style Selector="DataGridColumnHeader.no-sort:pointerover /template/ Panel">
+            <Setter Property="Background" Value="#F8FAFC"/>
+        </Style>
+        <Style Selector="DataGridColumnHeader.sortable">
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="DataGridColumnHeader.centered-header">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Đảm bảo DataGridCell trong ReportsDataGrid không có padding dư thừa gây lệch cột -->
+        <Style Selector="DataGrid#ReportsDataGrid DataGridCell">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        </Style>
+
+        <!-- Style cho tất cả CheckBox trong bảng ReportsDataGrid: MinWidth=0, Padding=0 để căn giữa tuyệt đối -->
+        <Style Selector="DataGrid#ReportsDataGrid CheckBox">
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
         <!-- DropDownButton Style (Ô ComboBox chọn biểu mẫu có tìm kiếm) -->
@@ -601,13 +779,226 @@
                     </StackPanel>
 
                     <!-- Action Buttons -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <!-- Nhóm Icon: Có gì mới & Chuông thông báo đặt liền kề -->
+                        <StackPanel Orientation="Horizontal" Spacing="-5" VerticalAlignment="Center">
+                            <!-- Giới thiệu phiên bản / Có gì mới -->
+                            <Button Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="4"
+                                    Cursor="Hand"
+                                    VerticalAlignment="Center"
+                                    Click="OnVersionIntroductionClick"
+                                    ToolTip.Tip="Có gì mới trong phiên bản này">
+                                <Button.Styles>
+                                    <Style Selector="Button:pointerover /template/ ContentPresenter">
+                                        <Setter Property="Background" Value="#2563EB44"/>
+                                    </Style>
+                                </Button.Styles>
+                                <Panel Width="30" Height="30">
+                                    <TextBlock Text="✨"
+                                               FontSize="20"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Panel>
+                            </Button>
+
+                            <!-- Nút Icon Chuông Thông Báo (Không viền hộp, icon chuông vàng đặc ruột kèm badge đỏ góc phải) -->
+                            <Button Background="Transparent" 
+                                    BorderThickness="0"
+                                    Padding="4"
+                                    Margin="0"
+                                    Cursor="Hand"
+                                    VerticalAlignment="Center"
+                                    ToolTip.Tip="Thông báo hệ thống (Bấm để xem danh sách)">
+                            <Button.Styles>
+                                <Style Selector="Button:pointerover /template/ ContentPresenter">
+                                    <Setter Property="Background" Value="#2563EB44"/>
+                                </Style>
+                            </Button.Styles>
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight" Opening="OnNotificationFlyoutOpened">
+                                    <Border Width="450" MaxHeight="540" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="0" BoxShadow="0 10 30 0 #33000000">
+                                        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+                                            <!-- 1. Header Popup -->
+                                            <Border Grid.Row="0" Background="#1E3A8A" CornerRadius="9 9 0 0" Padding="16 12">
+                                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <TextBlock Text="🔔" FontSize="18" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="Thông Báo Hệ Thống" FontWeight="Bold" FontSize="14" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+
+                                                    <Button Grid.Column="1" Classes="secondary" Click="OnSyncNotificationsClick" Margin="0 0 6 0" Padding="8 4" ToolTip.Tip="Đồng bộ thông báo từ máy chủ">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <TextBlock Text="🔄" FontSize="11"/>
+                                                            <TextBlock Text="Đồng bộ" FontSize="11"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Grid.Column="2" Classes="secondary" Click="OnMarkAllNotificationsReadClick" Padding="8 4" ToolTip.Tip="Đánh dấu tất cả là đã đọc">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <TextBlock Text="👁️" FontSize="11"/>
+                                                            <TextBlock Text="Đọc tất cả" FontSize="11"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- 2. Filter Tabs (2 Tab: Chưa đọc / Đã đọc) -->
+                                            <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0 0 0 1" Padding="12 8">
+                                                <Grid ColumnDefinitions="*,*">
+                                                    <Button Grid.Column="0" Click="OnNotificationFilterUnreadClick"
+                                                            Background="{Binding NotificationCenter.NotificationUnreadFilterBg}"
+                                                            Foreground="{Binding NotificationCenter.NotificationUnreadFilterFg}"
+                                                            FontWeight="SemiBold" FontSize="12"
+                                                            CornerRadius="6" Padding="6 6" Margin="0 0 4 0"
+                                                            HorizontalContentAlignment="Center" Cursor="Hand">
+                                                        <TextBlock Text="{Binding NotificationCenter.UnreadNotificationFilterTitle}" HorizontalAlignment="Center"/>
+                                                    </Button>
+                                                    <Button Grid.Column="1" Click="OnNotificationFilterReadClick"
+                                                            Background="{Binding NotificationCenter.NotificationReadFilterBg}"
+                                                            Foreground="{Binding NotificationCenter.NotificationReadFilterFg}"
+                                                            FontWeight="SemiBold" FontSize="12"
+                                                            CornerRadius="6" Padding="6 6" Margin="4 0 0 0"
+                                                            HorizontalContentAlignment="Center" Cursor="Hand">
+                                                        <TextBlock Text="Đã đọc" HorizontalAlignment="Center"/>
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- 3. Search Box -->
+                                            <Border Grid.Row="2" Padding="12 8" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0 0 0 1">
+                                                <TextBox Text="{Binding NotificationCenter.NotificationSearchKeyword, Mode=TwoWay}"
+                                                         PlaceholderText="🔍 Tìm kiếm thông báo (tên, đơn vị, hành động)..."
+                                                         MinHeight="32" Height="32" FontSize="12" CornerRadius="6"/>
+                                            </Border>
+
+                                            <!-- 4. Notification Items List -->
+                                            <ScrollViewer Grid.Row="3" MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                                                <Panel>
+                                                    <!-- Loading Indicator -->
+                                                    <StackPanel IsVisible="{Binding NotificationCenter.IsLoadingNotifications}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" Spacing="8">
+                                                        <TextBlock Text="⏳" FontSize="24" HorizontalAlignment="Center"/>
+                                                        <TextBlock Text="Đang tải thông báo..." FontSize="12" Foreground="#64748B" HorizontalAlignment="Center"/>
+                                                    </StackPanel>
+
+                                                    <!-- Empty State -->
+                                                    <StackPanel IsVisible="{Binding NotificationCenter.IsNotificationListEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="28" Spacing="6">
+                                                        <TextBlock Text="📭" FontSize="32" HorizontalAlignment="Center"/>
+                                                        <TextBlock Text="Không có thông báo nào" FontSize="13" FontWeight="SemiBold" Foreground="#64748B" HorizontalAlignment="Center"/>
+                                                    </StackPanel>
+
+                                                    <!-- Items List -->
+                                                    <ItemsControl ItemsSource="{Binding NotificationCenter.FilteredNotifications}" Margin="10 6">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="models:NotificationItem">
+                                                                <Border Background="{Binding CardBackground}"
+                                                                        BorderBrush="{Binding CardBorderBrush}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="10"
+                                                                        Margin="0 4"
+                                                                        Padding="12 10"
+                                                                        BoxShadow="0 1 3 0 #10000000">
+                                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                        <!-- Yellow Bell Icon Badge on the left (Khối bo tròn chứa chuông vàng) -->
+                                                                        <Border Grid.Column="0" 
+                                                                                Background="#F0F7FF" 
+                                                                                CornerRadius="8" 
+                                                                                Width="36" Height="36" 
+                                                                                Margin="0 2 12 0" 
+                                                                                VerticalAlignment="Top"
+                                                                                HorizontalAlignment="Center">
+                                                                            <TextBlock Text="🔔" 
+                                                                                       FontSize="18" 
+                                                                                       HorizontalAlignment="Center" 
+                                                                                       VerticalAlignment="Center"/>
+                                                                        </Border>
+
+                                                                        <!-- Content -->
+                                                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                                                            <!-- Notification Full Sentence -->
+                                                                            <TextBlock Text="{Binding NotificationSentence}" 
+                                                                                       FontWeight="{Binding FontWeightName}" 
+                                                                                       FontSize="12.5" 
+                                                                                       Foreground="#0F172A" 
+                                                                                       TextWrapping="Wrap"
+                                                                                       LineHeight="18"/>
+                                                                            
+                                                                            <!-- Period: Kỳ dữ liệu: ... -->
+                                                                            <TextBlock Text="{Binding PeriodDisplay}" 
+                                                                                       FontSize="11.5" 
+                                                                                       Foreground="#64748B" 
+                                                                                       IsVisible="{Binding PeriodDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                                                        </StackPanel>
+
+                                                                        <!-- Delete / Mark Read Close Button (Nút ✕ viền đỏ nhạt bo tròn) -->
+                                                                        <Button Grid.Column="2" 
+                                                                                Classes="action-reject-btn"
+                                                                                Click="OnDeleteNotificationItemClick"
+                                                                                CommandParameter="{Binding}"
+                                                                                Margin="8 0 0 0"
+                                                                                Width="22" Height="22"
+                                                                                CornerRadius="6"
+                                                                                VerticalAlignment="Top"
+                                                                                ToolTip.Tip="Đánh dấu đã đọc / Xóa thông báo này">
+                                                                            <TextBlock Text="✕" FontSize="10" Foreground="#EF4444" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                        </Button>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </Panel>
+                                            </ScrollViewer>
+
+                                            <!-- 5. Footer Status -->
+                                            <Border Grid.Row="4" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="0 1 0 0" Padding="12 6" CornerRadius="0 0 9 9">
+                                                <TextBlock Text="{Binding NotificationCenter.NotificationStatusMessage}" FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis"/>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </Flyout>
+                            </Button.Flyout>
+
+                            <!-- Bell Icon with Overlapping Red Badge exactly as the user's reference image -->
+                            <Panel Width="30" Height="30" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <!-- Bell Icon matching (2) -->
+                                <TextBlock Text="🔔" 
+                                           FontSize="20" 
+                                           HorizontalAlignment="Center" 
+                                           VerticalAlignment="Center"/>
+
+                                <!-- Overlapping Red Badge in the top right corner -->
+                                <Border IsVisible="{Binding NotificationCenter.HasUnreadNotifications}"
+                                        Background="#EF4444"
+                                        BorderBrush="#1E3A8A"
+                                        BorderThickness="2"
+                                        CornerRadius="10"
+                                        MinWidth="18" Height="18"
+                                        Padding="3 0"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Top"
+                                        Margin="0 -2 -4 0">
+                                    <TextBlock Text="{Binding NotificationCenter.UnreadNotificationBadgeText}"
+                                               Foreground="#FFFFFF"
+                                               FontSize="10"
+                                               FontWeight="Bold"
+                                               VerticalAlignment="Center"
+                                               HorizontalAlignment="Center"/>
+                                </Border>
+                            </Panel>
+                        </Button>
+                        </StackPanel>
+
+                        <!-- Nút Làm mới -->
                         <Button Classes="secondary" Click="OnRefreshReportsClick" ToolTip.Tip="Tải lại danh sách báo cáo">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="🔄"/>
                                 <TextBlock Text="Làm mới"/>
                             </StackPanel>
                         </Button>
+
+                        <!-- Nút Đăng xuất -->
                         <Button Classes="danger" Click="OnLogoutClick" ToolTip.Tip="Đăng xuất khỏi phiên hiện tại">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="🚪"/>
@@ -619,7 +1010,7 @@
             </Border>
 
             <!-- Main Workspace: Left Sidebar Menu + Right Content DataGrid -->
-            <Grid Grid.Row="1" ColumnDefinitions="260,*">
+            <Grid Grid.Row="1" ColumnDefinitions="300,*">
                 
                 <!-- ============================================================ -->
                 <!-- LEFT SIDEBAR MENU (Như ảnh 2)                                -->
@@ -635,9 +1026,10 @@
                         </Border>
 
                         <!-- Menu Item 1: Nhập báo cáo số liệu -->
-                        <Border Background="{Binding InputTabBackground}"
-                                BorderBrush="{Binding InputTabBorderBrush}"
-                                BorderThickness="{Binding InputTabBorderThickness}"
+                        <Border IsVisible="{Binding IsInputTabVisible}"
+                                Background="{Binding Navigation.InputTabBackground}"
+                                BorderBrush="{Binding Navigation.InputTabBorderBrush}"
+                                BorderThickness="{Binding Navigation.InputTabBorderThickness}"
                                 CornerRadius="8">
                             <Button Classes="nav-item" Click="OnSelectInputTabClick"
                                     Background="Transparent">
@@ -645,22 +1037,30 @@
                                     <TextBlock Grid.Column="0" Text="✏️" FontSize="16" Margin="0 0 10 0" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Nhập báo cáo số liệu" 
-                                                   FontWeight="{Binding InputTabFontWeight}" 
-                                                   Foreground="{Binding InputTabForeground}" 
+                                                   FontWeight="{Binding Navigation.InputTabFontWeight}" 
+                                                   Foreground="{Binding Navigation.InputTabForeground}" 
                                                    FontSize="13"/>
-                                        <TextBlock Text="Đang nhập &amp; Trả lại" FontSize="10" Foreground="{Binding InputTabSubForeground}"/>
+                                        <TextBlock Text="Đang nhập &amp; Trả lại" FontSize="10" Foreground="{Binding Navigation.InputTabSubForeground}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="2" Background="{Binding InputTabBadgeBackground}" BorderBrush="{Binding InputTabBadgeBorder}" BorderThickness="1" CornerRadius="10" Padding="8 2" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding InputReportsCount}" FontSize="11" FontWeight="Bold" Foreground="{Binding InputTabBadgeForeground}"/>
+                                    <Border Grid.Column="2" 
+                                            Background="#EF4444" 
+                                            BorderBrush="#DC2626" 
+                                            BorderThickness="1" 
+                                            CornerRadius="10" 
+                                            Padding="7 2" 
+                                            VerticalAlignment="Center"
+                                            IsVisible="{Binding HasInputTabBadge}">
+                                        <TextBlock Text="{Binding InputTabBadgeText}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
                                     </Border>
                                 </Grid>
                             </Button>
                         </Border>
 
                         <!-- Menu Item 2: Gửi báo cáo -->
-                        <Border Background="{Binding SubmitTabBackground}"
-                                BorderBrush="{Binding SubmitTabBorderBrush}"
-                                BorderThickness="{Binding SubmitTabBorderThickness}"
+                        <Border IsVisible="{Binding IsSubmitTabVisible}"
+                                Background="{Binding Navigation.SubmitTabBackground}"
+                                BorderBrush="{Binding Navigation.SubmitTabBorderBrush}"
+                                BorderThickness="{Binding Navigation.SubmitTabBorderThickness}"
                                 CornerRadius="8">
                             <Button Classes="nav-item" Click="OnSelectSubmitTabClick"
                                     Background="Transparent">
@@ -668,22 +1068,30 @@
                                     <TextBlock Grid.Column="0" Text="🚀" FontSize="16" Margin="0 0 10 0" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Gửi báo cáo" 
-                                                   FontWeight="{Binding SubmitTabFontWeight}" 
-                                                   Foreground="{Binding SubmitTabForeground}" 
+                                                   FontWeight="{Binding Navigation.SubmitTabFontWeight}" 
+                                                   Foreground="{Binding Navigation.SubmitTabForeground}" 
                                                    FontSize="13"/>
-                                        <TextBlock Text="Đã trình &amp; Đã duyệt" FontSize="10" Foreground="{Binding SubmitTabSubForeground}"/>
+                                        <TextBlock Text="Đã trình &amp; Đã duyệt" FontSize="10" Foreground="{Binding Navigation.SubmitTabSubForeground}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="2" Background="{Binding SubmitTabBadgeBackground}" BorderBrush="{Binding SubmitTabBadgeBorder}" BorderThickness="1" CornerRadius="10" Padding="8 2" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding SubmitReportsCount}" FontSize="11" FontWeight="Bold" Foreground="{Binding SubmitTabBadgeForeground}"/>
+                                    <Border Grid.Column="2" 
+                                            Background="#EF4444" 
+                                            BorderBrush="#DC2626" 
+                                            BorderThickness="1" 
+                                            CornerRadius="10" 
+                                            Padding="7 2" 
+                                            VerticalAlignment="Center"
+                                            IsVisible="{Binding HasSubmitTabBadge}">
+                                        <TextBlock Text="{Binding SubmitTabBadgeText}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
                                     </Border>
                                 </Grid>
                             </Button>
                         </Border>
 
                         <!-- Menu Item 3: Trạng thái báo cáo đã gửi -->
-                        <Border Background="{Binding TrackingTabBackground}"
-                                BorderBrush="{Binding TrackingTabBorderBrush}"
-                                BorderThickness="{Binding TrackingTabBorderThickness}"
+                        <Border IsVisible="{Binding IsTrackingTabVisible}"
+                                Background="{Binding Navigation.TrackingTabBackground}"
+                                BorderBrush="{Binding Navigation.TrackingTabBorderBrush}"
+                                BorderThickness="{Binding Navigation.TrackingTabBorderThickness}"
                                 CornerRadius="8">
                             <Button Classes="nav-item" Click="OnSelectTrackingTabClick"
                                     Background="Transparent">
@@ -691,22 +1099,37 @@
                                     <TextBlock Grid.Column="0" Text="📊" FontSize="16" Margin="0 0 10 0" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Trạng thái báo cáo đã gửi" 
-                                                   FontWeight="{Binding TrackingTabFontWeight}" 
-                                                   Foreground="{Binding TrackingTabForeground}" 
+                                                   FontWeight="{Binding Navigation.TrackingTabFontWeight}" 
+                                                   Foreground="{Binding Navigation.TrackingTabForeground}" 
                                                    FontSize="13"/>
-                                        <TextBlock Text="Đã gửi &amp; Đã duyệt" FontSize="10" Foreground="{Binding TrackingTabSubForeground}"/>
+                                        <TextBlock Text="Đã gửi &amp; Đã duyệt" FontSize="10" Foreground="{Binding Navigation.TrackingTabSubForeground}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="2" Background="{Binding TrackingTabBadgeBackground}" BorderBrush="{Binding TrackingTabBadgeBorder}" BorderThickness="1" CornerRadius="10" Padding="8 2" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding TrackingReportsCount}" FontSize="11" FontWeight="Bold" Foreground="{Binding TrackingTabBadgeForeground}"/>
+                                    <Border Grid.Column="2" 
+                                            Background="#EF4444" 
+                                            BorderBrush="#DC2626" 
+                                            BorderThickness="1" 
+                                            CornerRadius="10" 
+                                            Padding="7 2" 
+                                            VerticalAlignment="Center"
+                                            IsVisible="{Binding HasTrackingTabBadge}">
+                                        <TextBlock Text="{Binding TrackingTabBadgeText}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
                                     </Border>
                                 </Grid>
                             </Button>
                         </Border>
 
                         <!-- Menu Item 4: Duyệt báo cáo (Dành cho tài khoản Tổng hợp / Lãnh đạo duyệt) -->
-                        <Border Background="{Binding ApprovalTabBackground}"
-                                BorderBrush="{Binding ApprovalTabBorderBrush}"
-                                BorderThickness="{Binding ApprovalTabBorderThickness}"
+                        <Border IsVisible="{Binding IsTrackingTabVisible}" Background="{Binding Navigation.ExpiredTabBackground}" CornerRadius="8">
+<Button Classes="nav-item" Click="OnSelectExpiredTabClick" HorizontalContentAlignment="Stretch">
+<Grid ColumnDefinitions="Auto,*,Auto">
+<TextBlock Text="⏰" FontSize="20" Margin="0 0 12 0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1"><TextBlock Text="Báo cáo hết hạn" FontSize="13" Foreground="#B91C1C"/><TextBlock Text="Đã hết thời hạn nộp" FontSize="10" Foreground="#94A3B8"/></StackPanel>
+<Border Grid.Column="2" IsVisible="{Binding HasExpiredReports}" Background="#EF4444" CornerRadius="10" Padding="7 2" VerticalAlignment="Center"><TextBlock Text="{Binding ExpiredReportsCount}" Foreground="White" FontWeight="Bold" FontSize="10"/></Border>
+</Grid></Button></Border>
+<Border IsVisible="{Binding IsApprovalTabVisible}"
+                                Background="{Binding Navigation.ApprovalTabBackground}"
+                                BorderBrush="{Binding Navigation.ApprovalTabBorderBrush}"
+                                BorderThickness="{Binding Navigation.ApprovalTabBorderThickness}"
                                 CornerRadius="8">
                             <Button Classes="nav-item" Click="OnSelectApprovalTabClick"
                                     Background="Transparent">
@@ -714,22 +1137,30 @@
                                     <TextBlock Grid.Column="0" Text="🛡️" FontSize="16" Margin="0 0 10 0" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Duyệt báo cáo" 
-                                                   FontWeight="{Binding ApprovalTabFontWeight}" 
-                                                   Foreground="{Binding ApprovalTabForeground}" 
+                                                   FontWeight="{Binding Navigation.ApprovalTabFontWeight}" 
+                                                   Foreground="{Binding Navigation.ApprovalTabForeground}" 
                                                    FontSize="13"/>
-                                        <TextBlock Text="Chờ duyệt &amp; Đã duyệt" FontSize="10" Foreground="{Binding ApprovalTabSubForeground}"/>
+                                        <TextBlock Text="Chờ duyệt &amp; Đã duyệt" FontSize="10" Foreground="{Binding Navigation.ApprovalTabSubForeground}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="2" Background="{Binding ApprovalTabBadgeBackground}" BorderBrush="{Binding ApprovalTabBadgeBorder}" BorderThickness="1" CornerRadius="10" Padding="8 2" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding ApprovalReportsCount}" FontSize="11" FontWeight="Bold" Foreground="{Binding ApprovalTabBadgeForeground}"/>
+                                    <Border Grid.Column="2" 
+                                            Background="#EF4444" 
+                                            BorderBrush="#DC2626" 
+                                            BorderThickness="1" 
+                                            CornerRadius="10" 
+                                            Padding="7 2" 
+                                            VerticalAlignment="Center"
+                                            IsVisible="{Binding HasApprovalTabBadge}">
+                                        <TextBlock Text="{Binding ApprovalTabBadgeText}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
                                     </Border>
                                 </Grid>
                             </Button>
                         </Border>
 
                         <!-- Menu Item 5: Tổng hợp báo cáo -->
-                        <Border Background="{Binding AggregateTabBackground}"
-                                BorderBrush="{Binding AggregateTabBorderBrush}"
-                                BorderThickness="{Binding AggregateTabBorderThickness}"
+                        <Border IsVisible="{Binding IsAggregateTabVisible}"
+                                Background="{Binding Navigation.AggregateTabBackground}"
+                                BorderBrush="{Binding Navigation.AggregateTabBorderBrush}"
+                                BorderThickness="{Binding Navigation.AggregateTabBorderThickness}"
                                 CornerRadius="8">
                             <Button Classes="nav-item" Click="OnSelectAggregateTabClick"
                                     Background="Transparent">
@@ -737,13 +1168,20 @@
                                     <TextBlock Grid.Column="0" Text="⚡" FontSize="16" Margin="0 0 10 0" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Tổng hợp báo cáo" 
-                                                   FontWeight="{Binding AggregateTabFontWeight}" 
-                                                   Foreground="{Binding AggregateTabForeground}" 
+                                                   FontWeight="{Binding Navigation.AggregateTabFontWeight}" 
+                                                   Foreground="{Binding Navigation.AggregateTabForeground}" 
                                                    FontSize="13"/>
-                                        <TextBlock Text="Tổng hợp &amp; Báo cáo" FontSize="10" Foreground="{Binding AggregateTabSubForeground}"/>
+                                        <TextBlock Text="Tổng hợp &amp; Báo cáo" FontSize="10" Foreground="{Binding Navigation.AggregateTabSubForeground}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="2" Background="{Binding AggregateTabBadgeBackground}" BorderBrush="{Binding AggregateTabBadgeBorder}" BorderThickness="1" CornerRadius="10" Padding="8 2" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding AggregateReportsCount}" FontSize="11" FontWeight="Bold" Foreground="{Binding AggregateTabBadgeForeground}"/>
+                                    <Border Grid.Column="2" 
+                                            Background="#EF4444" 
+                                            BorderBrush="#DC2626" 
+                                            BorderThickness="1" 
+                                            CornerRadius="10" 
+                                            Padding="7 2" 
+                                            VerticalAlignment="Center"
+                                            IsVisible="{Binding HasAggregateTabBadge}">
+                                        <TextBlock Text="{Binding AggregateTabBadgeText}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
                                     </Border>
                                 </Grid>
                             </Button>
@@ -757,7 +1195,7 @@
                                 <TextBlock Text="💡 Hướng dẫn phân loại:" FontSize="11" FontWeight="Bold" Foreground="#475569"/>
                                 <TextBlock Text="• Nhập báo cáo số liệu: Các biểu mẫu đang điền hoặc bị cấp trên yêu cầu nhập lại." FontSize="10" Foreground="#64748B" TextWrapping="Wrap"/>
                                 <TextBlock Text="• Gửi báo cáo: Các biểu mẫu đã trình lãnh đạo duyệt hoặc đã gửi lên Tỉnh." FontSize="10" Foreground="#64748B" TextWrapping="Wrap"/>
-                                <TextBlock Text="• Trạng thái báo cáo đã gửi: Toàn bộ danh mục báo cáo đã gửi và báo cáo đã được duyệt." FontSize="10" Foreground="#64748B" TextWrapping="Wrap"/>
+                                <TextBlock Text="• Trạng thái báo cáo đã gửi: Danh mục báo cáo đã gửi và đã duyệt." FontSize="10" Foreground="#64748B" TextWrapping="Wrap"/>
                                 <TextBlock Text="• Duyệt báo cáo: Phê duyệt báo cáo đơn vị cấp dưới, duyệt yêu cầu đính chính &amp; từ chối." FontSize="10" Foreground="#64748B" TextWrapping="Wrap"/>
                                 <TextBlock Text="• Tổng hợp báo cáo: Tổng hợp dữ liệu các biểu mẫu báo cáo tổng hợp từ API IOC." FontSize="10" Foreground="#64748B" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -772,10 +1210,10 @@
                     
                     <!-- Section Title Bar -->
                     <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0 0 0 1" Padding="16 12">
-                        <Grid ColumnDefinitions="*,Auto,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                             <StackPanel Grid.Column="0" Spacing="2">
-                                <TextBlock Text="{Binding CurrentTabTitle}" FontSize="16" FontWeight="Bold" Foreground="#1E293B"/>
-                                <TextBlock Text="{Binding CurrentTabDescription}" FontSize="11" Foreground="#64748B"/>
+                                <TextBlock Text="{Binding Navigation.CurrentTabTitle}" FontSize="16" FontWeight="Bold" Foreground="#1E293B"/>
+                                <TextBlock Text="{Binding Navigation.CurrentTabDescription}" FontSize="11" Foreground="#64748B"/>
                             </StackPanel>
 
                             <!-- Khung Tổng hợp hàng loạt (Hiển thị ở Mục 1: Nhập báo cáo hoặc Mục 5: Tổng hợp báo cáo) -->
@@ -796,43 +1234,83 @@
                                                    ToolTip.Tip="Số luồng xử lý đồng thời khi tổng hợp hàng loạt (1 - 20)"/>
                                 </StackPanel>
 
-                                <!-- Nút 1: Tổng hợp hàng loạt đã duyệt -->
+                                <!-- Nút 1: Tổng hợp đã duyệt -->
                                 <Button Classes="primary" 
                                         Click="OnBatchAggregateApprovedClick" 
                                         IsEnabled="{Binding !IsBatchAggregating}"
                                         Margin="0"
-                                        Padding="14 8"
+                                        Padding="12 8"
                                         Background="#16A34A"
                                         ToolTip.Tip="Chỉ lấy số liệu từ các báo cáo cấp dưới có trạng thái ĐÃ DUYỆT cho các biểu mẫu được chọn (hoặc tất cả đang hiển thị)">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Text="⚡" FontSize="13" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Tổng hợp hàng loạt đã duyệt" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
-                                        <Border Background="#15803D" CornerRadius="10" Padding="6 1" IsVisible="{Binding HasSelectedAggregateReports}" VerticalAlignment="Center" Margin="2 0 0 0">
-                                            <TextBlock Text="{Binding SelectedAggregateReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Tổng hợp đã duyệt" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
+                                        <Border Background="#15803D" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedAggregateReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedAggregateReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
                                         </Border>
                                     </StackPanel>
                                 </Button>
 
-                                <!-- Nút 2: Tổng hợp hàng loạt tất cả -->
+                                <!-- Nút 2: Tổng hợp tất cả -->
                                 <Button Classes="primary" 
                                         Click="OnBatchAggregateAllClick" 
                                         IsEnabled="{Binding !IsBatchAggregating}"
                                         Margin="0"
-                                        Padding="14 8"
+                                        Padding="12 8"
                                         Background="#7C3AED"
                                         ToolTip.Tip="Lấy số liệu từ TẤT CẢ các báo cáo cấp dưới hợp lệ (ngoại trừ trạng thái 'Đã giao') cho các biểu mẫu được chọn (hoặc tất cả đang hiển thị)">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Text="⚡" FontSize="13" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Tổng hợp hàng loạt tất cả" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
-                                        <Border Background="#6D28D9" CornerRadius="10" Padding="6 1" IsVisible="{Binding HasSelectedAggregateReports}" VerticalAlignment="Center" Margin="2 0 0 0">
-                                            <TextBlock Text="{Binding SelectedAggregateReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Tổng hợp tất cả" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
+                                        <Border Background="#6D28D9" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedAggregateReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedAggregateReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Nút 3: Trình báo cáo (Hàng loạt) -->
+                                <Button Classes="primary" 
+                                        Click="OnSubmitMultipleAggregateReportsToLeaderClick" 
+                                        IsEnabled="{Binding !IsBatchAggregating}"
+                                        Margin="0"
+                                        Padding="12 8"
+                                        Background="#2563EB"
+                                        ToolTip.Tip="Trình lãnh đạo các biểu mẫu tổng hợp báo cáo đang được tích chọn (hoặc tất cả đang hiển thị)">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Text="👔" FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Trình báo cáo" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
+                                        <Border Background="#1D4ED8" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedAggregateReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedAggregateReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
                                         </Border>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
 
-                            <!-- Action Buttons Container (Column 1) -->
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0 0 12 0">
+                            <!-- Separate action column so export cannot overlap aggregate controls. -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0 0 12 0">
+                                <Button Classes="primary" Content="📤 Xuất Excel"
+                                        Click="OnExportSelectedReportsClick"
+                                        Padding="14 8"
+                                        ToolTip.Tip="Xuất các báo cáo đã chọn thành các file Excel trong một file ZIP"/>
+
+                                <!-- Yêu cầu đính chính hàng loạt (Mục 3: Trạng thái báo cáo đã gửi) -->
+                                <Button Classes="primary"
+                                        Click="OnRequestMultipleCorrectionsClick"
+                                        IsVisible="{Binding IsTrackingTabSelected}"
+                                        Padding="14 8"
+                                        Background="#D97706"
+                                        ToolTip.Tip="Gửi yêu cầu đính chính cho các báo cáo đang được tích chọn">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Text="🔄" FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Yêu cầu đính chính" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
+                                        <Border Background="#B45309" CornerRadius="10" Padding="6 1"
+                                                IsVisible="{Binding ReportList.HasSelectedTrackingCorrectionReports}"
+                                                VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedTrackingCorrectionReportsCount}"
+                                                       FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Button>
                                 <!-- Nút Trình lãnh đạo hàng loạt (Mục 1: Nhập báo cáo) -->
                                 <Button Classes="primary"
                                         Click="OnSubmitMultipleReportsToLeaderClick"
@@ -843,8 +1321,8 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Text="🚀" FontSize="13" VerticalAlignment="Center"/>
                                         <TextBlock Text="Trình lãnh đạo hàng loạt" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
-                                        <Border Background="#6D28D9" CornerRadius="10" Padding="6 1" IsVisible="{Binding HasSelectedInputReports}" VerticalAlignment="Center" Margin="2 0 0 0">
-                                            <TextBlock Text="{Binding SelectedInputReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        <Border Background="#6D28D9" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedInputReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedInputReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
                                         </Border>
                                     </StackPanel>
                                 </Button>
@@ -858,8 +1336,8 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Text="✈️" FontSize="13" VerticalAlignment="Center"/>
                                         <TextBlock Text="Gửi nhiều báo cáo" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
-                                        <Border Background="#3B82F6" CornerRadius="10" Padding="6 1" IsVisible="{Binding HasSelectedSubmitReports}" VerticalAlignment="Center" Margin="2 0 0 0">
-                                            <TextBlock Text="{Binding SelectedSubmitReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        <Border Background="#3B82F6" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedSubmitReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedSubmitReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
                                         </Border>
                                     </StackPanel>
                                 </Button>
@@ -874,8 +1352,8 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Text="🚫" FontSize="13" VerticalAlignment="Center"/>
                                         <TextBlock Text="Từ chối nhiều báo cáo" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
-                                        <Border Background="#B91C1C" CornerRadius="10" Padding="6 1" IsVisible="{Binding HasSelectedSubmitReports}" VerticalAlignment="Center" Margin="2 0 0 0">
-                                            <TextBlock Text="{Binding SelectedSubmitReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        <Border Background="#B91C1C" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedSubmitReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedSubmitReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
                                         </Border>
                                     </StackPanel>
                                 </Button>
@@ -890,8 +1368,8 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Text="✅" FontSize="13" VerticalAlignment="Center"/>
                                         <TextBlock Text="Duyệt nhiều báo cáo" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
-                                        <Border Background="#16A34A" CornerRadius="10" Padding="6 1" IsVisible="{Binding HasSelectedApprovalReports}" VerticalAlignment="Center" Margin="2 0 0 0">
-                                            <TextBlock Text="{Binding SelectedApprovalReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        <Border Background="#16A34A" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedApprovalReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedApprovalReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
                                         </Border>
                                     </StackPanel>
                                 </Button>
@@ -906,8 +1384,8 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Text="📝" FontSize="13" VerticalAlignment="Center"/>
                                         <TextBlock Text="Duyệt nhiều yêu cầu đính chính" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
-                                        <Border Background="#B45309" CornerRadius="10" Padding="6 1" IsVisible="{Binding HasSelectedCorrectionReports}" VerticalAlignment="Center" Margin="2 0 0 0">
-                                            <TextBlock Text="{Binding SelectedCorrectionReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        <Border Background="#B45309" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedCorrectionReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedCorrectionReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
                                         </Border>
                                     </StackPanel>
                                 </Button>
@@ -922,37 +1400,27 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Text="🚫" FontSize="13" VerticalAlignment="Center"/>
                                         <TextBlock Text="Từ chối nhiều báo cáo" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
-                                        <Border Background="#B91C1C" CornerRadius="10" Padding="6 1" IsVisible="{Binding HasSelectedApprovalReports}" VerticalAlignment="Center" Margin="2 0 0 0">
-                                            <TextBlock Text="{Binding SelectedApprovalReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
+                                        <Border Background="#B91C1C" CornerRadius="10" Padding="6 1" IsVisible="{Binding ReportList.HasSelectedApprovalReports}" VerticalAlignment="Center" Margin="2 0 0 0">
+                                            <TextBlock Text="{Binding ReportList.SelectedApprovalReportsCount}" FontWeight="Bold" FontSize="10" Foreground="#FFFFFF"/>
                                         </Border>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
 
-                            <Border Grid.Column="2" Background="{Binding CurrentTabBadgeBackground}" BorderThickness="1" CornerRadius="6" Padding="12 6" VerticalAlignment="Center">
-                                <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{Binding CurrentTabBadgeForeground}">
-                                    <Run Text="Báo cáo: "/>
-                                    <Run Text="{Binding FilteredCount}"/>
-                                </TextBlock>
-                            </Border>
-                        </Grid>
-                    </Border>
-
-                    <!-- Batch Progress Banner (Hiển thị khi đang tổng hợp hàng loạt) -->
-                    <Border Grid.Row="1" Background="#F5F3FF" BorderBrush="#DDD6FE" BorderThickness="0 0 0 1" Padding="16 8" IsVisible="{Binding IsBatchAggregating}">
-                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0 0 12 0">
-                                <TextBlock Text="⚡" FontSize="13" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding BatchProgressText}" FontSize="12" FontWeight="SemiBold" Foreground="#6D28D9" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Border Background="{Binding Navigation.CurrentTabBadgeBackground}" BorderThickness="1" CornerRadius="6" Padding="12 6" VerticalAlignment="Center">
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{Binding Navigation.CurrentTabBadgeForeground}">
+                                        <Run Text="Báo cáo: "/>
+                                        <Run Text="{Binding FilteredCount}"/>
+                                    </TextBlock>
+                                </Border>
                             </StackPanel>
-                            <ProgressBar Grid.Column="1" Value="{Binding BatchProgress}" Minimum="0" Maximum="100" Height="8" CornerRadius="4" Background="#E9D5FF" Foreground="#7C3AED" VerticalAlignment="Center" Margin="0 0 12 0"/>
-                            <TextBlock Grid.Column="2" Text="{Binding BatchProgress, StringFormat='{}{0:F0}%'}" FontSize="12" FontWeight="Bold" Foreground="#6D28D9" VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
 
                     <!-- Filter & Search Toolbar (Đã hợp nhất Biểu mẫu báo cáo & Tìm kiếm từ khóa) -->
                     <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0 0 0 1" Padding="16 12">
-                        <Grid ColumnDefinitions="2*,1*,Auto,Auto" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="2*,1*,Auto" VerticalAlignment="Center">
                             
                             <!-- Searchable ComboBox: Biểu mẫu báo cáo (Rút gọn) -->
                             <StackPanel Grid.Column="0" Margin="0 0 10 0" Spacing="4">
@@ -1045,18 +1513,8 @@
                                           Height="34"/>
                             </StackPanel>
 
-                            <!-- Period Filter ComboBox -->
-                            <StackPanel Grid.Column="2" Margin="0 0 10 0" Spacing="4">
-                                <TextBlock Text="Loại chu kỳ:" FontSize="11" FontWeight="SemiBold" Foreground="#64748B"/>
-                                <ComboBox ItemsSource="{Binding PeriodFilters}" 
-                                          SelectedItem="{Binding SelectedPeriodFilter, Mode=TwoWay}" 
-                                          Width="130"
-                                          MinHeight="34"
-                                          Height="34"/>
-                            </StackPanel>
-
                             <!-- Status Filter ComboBox -->
-                            <StackPanel Grid.Column="3" Spacing="4">
+                            <StackPanel Grid.Column="2" Spacing="4">
                                 <TextBlock Text="Trạng thái:" FontSize="11" FontWeight="SemiBold" Foreground="#64748B"/>
                                 <ComboBox ItemsSource="{Binding StatusFilters}" 
                                           SelectedItem="{Binding SelectedStatusFilter, Mode=TwoWay}" 
@@ -1069,9 +1527,8 @@
 
                     <!-- Main DataGrid: Danh sách Báo cáo -->
                     <Grid Grid.Row="3" Margin="16">
-                        <!-- DataGrid Content (ĐÃ XÓA CỘT LOẠI CHU KỲ THEO YÊU CẦU) -->
                         <DataGrid x:Name="ReportsDataGrid"
-                                  ItemsSource="{Binding FilteredReports}"
+                                  ItemsSource="{Binding ReportList.FilteredReports}"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True"
                                   GridLinesVisibility="All"
@@ -1081,76 +1538,142 @@
                                   BorderThickness="1"
                                   CornerRadius="8"
                                   Background="#FFFFFF"
+                                  FontSize="14"
                                   CanUserResizeColumns="True"
                                   CanUserSortColumns="True"
-                                  UseLayoutRounding="True">
+                                  UseLayoutRounding="True"
+                                  DoubleTapped="OnReportsGridDoubleTapped">
                             <DataGrid.Columns>
                                 <!-- Cột Chọn Nhiều (Hiển thị ở Mục 2: Gửi báo cáo, Mục 4: Duyệt báo cáo, Mục 5: Tổng hợp) -->
-                                <DataGridTemplateColumn Width="45" CanUserSort="False">
+                                <DataGridTemplateColumn Width="50" MinWidth="50" MaxWidth="50" CanUserSort="False">
                                     <DataGridTemplateColumn.Header>
-                                        <CheckBox IsChecked="{Binding #RootWindow.((vm:MainViewModel)DataContext).IsAllSelected, Mode=TwoWay}"
-                                                  HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center"
-                                                  Margin="0"
-                                                  ToolTip.Tip="Chọn tất cả các báo cáo"/>
+                                        <Panel Width="50" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+                                            <CheckBox IsChecked="{Binding #RootWindow.((vm:MainViewModel)DataContext).ReportList.IsAllSelected, Mode=TwoWay}"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      MinWidth="0"
+                                                      MinHeight="0"
+                                                      Padding="0"
+                                                      Margin="0"
+                                                      ToolTip.Tip="Chọn tất cả các báo cáo"/>
+                                        </Panel>
                                     </DataGridTemplateColumn.Header>
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="models:ReportItem">
-                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                      HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"/>
+                                            <Panel Width="50" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center"
+                                                          MinWidth="0"
+                                                          MinHeight="0"
+                                                          Padding="0"
+                                                          Margin="0"/>
+                                            </Panel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <!-- STT (Chỉ hiển thị ở Mục 3: Theo dõi, ẩn ở các mục khác) -->
-                                <DataGridTemplateColumn Header="STT" Width="65" CanUserSort="False">
+                                <!-- OBJ_NAME: Tên biểu mẫu báo cáo (Dòng con hiển thị Kỳ dữ liệu) -->
+                                <DataGridTemplateColumn Header="Tên biểu mẫu báo cáo" Width="*" SortMemberPath="ObjName" CanUserSort="True">
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding $parent[DataGridRow].Index, Converter={x:Static helpers:IndexToSttConverter.Instance}}" 
-                                                       HorizontalAlignment="Center" 
-                                                       VerticalAlignment="Center"/>
+                                        <DataTemplate DataType="models:ReportItem">
+                                            <!-- DÒNG CON (CHILD ROW) - Chỉ hiển thị kỳ dữ liệu -->
+                                            <StackPanel Orientation="Horizontal" 
+                                                         Spacing="8" 
+                                                         VerticalAlignment="Center" 
+                                                         Margin="28 0 4 0">
+                                                <!-- Khung icon cố định Width=26 -->
+                                                <Border Width="26" Height="26" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                    <TextBlock Text="📝" 
+                                                               FontSize="16" 
+                                                               HorizontalAlignment="Center" 
+                                                               VerticalAlignment="Center" 
+                                                               ToolTip.Tip="Kỳ báo cáo chi tiết"/>
+                                                </Border>
+                                                <!-- Chỉ ghi kỳ dữ liệu của báo cáo đó -->
+                                                <TextBlock Text="{Binding ChildDisplayName}" 
+                                                           FontSize="14" 
+                                                           FontWeight="Normal" 
+                                                           Foreground="#1E293B" 
+                                                           TextTrimming="CharacterEllipsis" 
+                                                           VerticalAlignment="Center"/>
+
+                                                <!-- Huy hiệu MỚI / ĐÃ DUYỆT cho dòng con -->
+                                                <Border Background="{Binding ChildNewBadgeBackground}"
+                                                        BorderBrush="{Binding ChildNewBadgeBorder}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
+                                                        Padding="5 1"
+                                                        Margin="6 0 0 0"
+                                                        VerticalAlignment="Center"
+                                                        IsVisible="{Binding IsChildNew}"
+                                                        ToolTip.Tip="Kỳ báo cáo này vừa có thông báo mới">
+                                                    <TextBlock Text="{Binding ChildNewBadgeText}" 
+                                                               Foreground="{Binding ChildNewBadgeForeground}" 
+                                                               FontSize="10" 
+                                                               FontWeight="Bold"/>
+                                                </Border>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-
-                                <!-- OBJ_NAME: Tên báo cáo / Biểu mẫu -->
-                                <DataGridTextColumn Header="Tên biểu mẫu báo cáo" Binding="{Binding ObjName}" Width="*"/>
-
-                                <!-- TIME_NAME: Kỳ dữ liệu (Ưu tiên sắp xếp từ nhỏ đến lớn) -->
-                                <DataGridTextColumn Header="Kỳ dữ liệu" Binding="{Binding TimeName}" SortMemberPath="PeriodSortKey" Width="140"/>
 
                                 <!-- STATUS BADGE: Trạng thái chuẩn hóa -->
                                 <DataGridTemplateColumn Header="Trạng thái" Width="160" CanUserSort="False">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="models:ReportItem">
-                                            <Border Background="{Binding StatusBadgeBackground}" 
-                                                    CornerRadius="12" 
-                                                    Padding="10 4" 
-                                                    Margin="4"
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding DisplayStatusName}" 
-                                                           Foreground="{Binding StatusBadgeForeground}" 
-                                                           FontSize="11" 
-                                                           FontWeight="SemiBold"
-                                                           HorizontalAlignment="Center"/>
-                                            </Border>
+                                            <Panel VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding !IsGroupHeader}">
+                                                <Border Background="{Binding StatusBadgeBackground}" 
+                                                        BorderBrush="{Binding StatusBadgeBorder}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="12" 
+                                                        Padding="10 4" 
+                                                        Margin="4"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayStatusName}" 
+                                                               Foreground="{Binding StatusBadgeForeground}" 
+                                                               FontSize="11" 
+                                                               FontWeight="SemiBold" 
+                                                               HorizontalAlignment="Center"/>
+                                                </Border>
+                                            </Panel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <!-- END_DATE: Hạn nộp / Ngày kết thúc / Ngày duyệt (Sắp xếp theo thứ tự thời gian chuẩn yyyyMMdd) -->
-                                <DataGridTextColumn Header="Ngày kết thúc" Binding="{Binding DisplayDateColumn}" SortMemberPath="DateSortKey" Width="140"/>
+                                <!-- END_DATE: Hạn nộp / Ngày kết thúc / Ngày duyệt -->
+                                <DataGridTemplateColumn Header="Ngày kết thúc" Width="140" CanUserSort="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate DataType="models:ReportItem">
+                                            <TextBlock Text="{Binding DisplayDateColumn}" 
+                                                       IsVisible="{Binding !IsGroupHeader}"
+                                                       FontSize="14" 
+                                                       VerticalAlignment="Center" 
+                                                       Margin="8 0"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
 
                                 <!-- REPORT_ORG_NAME: Đơn vị báo cáo (Hiển thị khi ở mục Duyệt báo cáo) -->
-                                <DataGridTextColumn Header="Đơn vị báo cáo" Binding="{Binding ReportOrgName}" Width="180"/>
+                                <DataGridTemplateColumn Header="Đơn vị báo cáo" Width="180" CanUserSort="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate DataType="models:ReportItem">
+                                            <TextBlock Text="{Binding ReportOrgName}" 
+                                                       IsVisible="{Binding !IsGroupHeader}"
+                                                       FontSize="14" 
+                                                       VerticalAlignment="Center" 
+                                                       Margin="8 0"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
 
                                 <!-- THAO TÁC: Cột thao tác hiển thị các bộ icon theo từng mục báo cáo (Luôn ở cuối cùng bên phải) -->
                                 <DataGridTemplateColumn Header="Thao tác" Width="150" CanUserSort="False">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="models:ReportItem">
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4"
+                                                        IsVisible="{Binding !IsGroupHeader}"
                                                         PointerPressed="OnReportActionPointerPressed">
                                                 <!-- ============================================================ -->
                                                 <!-- MỤC 1: NHẬP BÁO CÁO SỐ LIỆU                                  -->
@@ -1289,8 +1812,8 @@
                         <!-- Empty State Message -->
                         <StackPanel IsVisible="{Binding IsEmptyStateVisible}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                             <TextBlock Text="📋" FontSize="40" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Không tìm thấy báo cáo nào phù hợp" FontSize="14" FontWeight="SemiBold" Foreground="#64748B" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Thử chọn biểu mẫu khác, đơn vị hoặc đổi bộ lọc kỳ / trạng thái." FontSize="12" Foreground="#94A3B8" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding EmptyStateTitle}" FontSize="14" FontWeight="SemiBold" Foreground="#64748B" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding EmptyStateDescription}" FontSize="12" Foreground="#94A3B8" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Grid>
                 </Grid>
@@ -1307,6 +1830,10 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            <StackPanel Name="MainToastHost" Grid.Row="1"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="16 0 16 0" Spacing="8" ZIndex="999"/>
         </Grid>
     </Grid>
 </Window>
+

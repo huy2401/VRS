@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -20,6 +21,7 @@ public class LoginViewModel : ViewModelBase
     private AccountCredential? _selectedSavedAccount;
     private bool _isAccountDropdownOpen;
     private bool _isLoginBlocked;
+    private bool _isLoadingAccounts;
     private readonly System.Collections.Generic.List<AccountCredential> _allSavedAccounts = new();
 
     public ObservableCollection<AccountCredential> SavedAccounts { get; } = new();
@@ -93,7 +95,7 @@ public class LoginViewModel : ViewModelBase
         }
     }
 
-    public bool CanLogin => !IsLoading && !IsLoginBlocked;
+    public bool CanLogin => !IsLoading && !IsLoginBlocked && !_isLoadingAccounts;
 
     public AccountCredential? SelectedSavedAccount
     {
@@ -119,11 +121,31 @@ public class LoginViewModel : ViewModelBase
 
     public async Task ReloadSavedAccountsAsync(string? preferredUsername = null)
     {
+        if (_isLoadingAccounts || IsLoading) return;
+        _isLoadingAccounts = true;
+        OnPropertyChanged(nameof(CanLogin));
+        try { await ReloadSavedAccountsCoreAsync(preferredUsername); }
+        finally
+        {
+            _isLoadingAccounts = false;
+            OnPropertyChanged(nameof(CanLogin));
+        }
+    }
+
+    private async Task ReloadSavedAccountsCoreAsync(string? preferredUsername)
+    {
         _allSavedAccounts.Clear();
         SavedAccounts.Clear();
         FilteredSavedAccounts.Clear();
 
-        var allSaved = await _authService.LoadAllCredentialsAsync();
+        List<AccountCredential> allSaved;
+        try { allSaved = await _authService.LoadAllCredentialsAsync(); }
+        catch (Exception ex)
+        {
+            HasError = true;
+            StatusMessage = $"Không đọc được tài khoản đã lưu. Vui lòng nhập lại tài khoản: {ex.Message}";
+            return;
+        }
 
         foreach (var acc in allSaved)
         {
@@ -203,7 +225,13 @@ public class LoginViewModel : ViewModelBase
     public async Task DeleteSavedAccountAsync(AccountCredential acc)
     {
         if (acc == null) return;
-        await _authService.DeleteCredentialAsync(acc.Username);
+        try { await _authService.DeleteCredentialAsync(acc.Username); }
+        catch (Exception ex)
+        {
+            HasError = true;
+            StatusMessage = $"Không xóa được tài khoản đã lưu: {ex.Message}";
+            return;
+        }
         _allSavedAccounts.RemoveAll(x => string.Equals(x.Username, acc.Username, StringComparison.OrdinalIgnoreCase));
         SavedAccounts.Remove(acc);
         FilteredSavedAccounts.Remove(acc);
@@ -235,7 +263,7 @@ public class LoginViewModel : ViewModelBase
             return;
         }
 
-        if (IsLoading) return;
+        if (IsLoading || _isLoadingAccounts) return;
 
         IsLoading = true;
         OnPropertyChanged(nameof(CanLogin));
@@ -259,7 +287,11 @@ public class LoginViewModel : ViewModelBase
                     RememberMe = RememberMe,
                     UnitName = !string.IsNullOrWhiteSpace(session.UnitName) ? session.UnitName : Username
                 };
-                await _authService.SaveCredentialsAsync(cred);
+                try { await _authService.SaveCredentialsAsync(cred); }
+                catch (Exception ex)
+                {
+                    StatusMessage = $"Đăng nhập thành công nhưng không lưu được mật khẩu trên máy: {ex.Message}";
+                }
             }
 
             IsLoading = false;

@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:VSR.ViewModels"
         xmlns:models="using:VSR.Models"
+        xmlns:views="using:VSR.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="750"
@@ -303,7 +304,7 @@
                 <!-- Left Buttons Container -->
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <!-- CHẾ ĐỘ TỔNG HỢP: Button 0: Tổng hợp báo cáo đã duyệt -->
-                    <Button Classes="primary" Background="#16A34A" Foreground="White" Click="OnAggregateApprovedClick"
+                    <Button x:Name="AggregateApprovedButton" Classes="primary" Background="#16A34A" Foreground="White" Click="OnAggregateApprovedClick"
                             IsEnabled="{Binding !IsLoading}"
                             IsVisible="{Binding IsAggregateCategory}"
                             ToolTip.Tip="Lấy dữ liệu từ các báo cáo có trạng thái ĐÃ DUYỆT (Status 4) qua API FNC003_P105 và ghi vào báo cáo tổng hợp">
@@ -314,7 +315,7 @@
                     </Button>
 
                     <!-- CHẾ ĐỘ TỔNG HỢP: Button 1: Tổng hợp tất cả báo cáo -->
-                    <Button Classes="primary" Background="#7C3AED" Foreground="White" Click="OnAggregateAllClick"
+                    <Button x:Name="AggregateAllButton" Classes="primary" Background="#7C3AED" Foreground="White" Click="OnAggregateAllClick"
                             IsEnabled="{Binding !IsLoading}"
                             IsVisible="{Binding IsAggregateCategory}"
                             ToolTip.Tip="Lấy dữ liệu từ TẤT CẢ các báo cáo (ngoại trừ trạng thái 'Đã giao') qua API FNC003_P105 và ghi vào báo cáo tổng hợp">
@@ -325,7 +326,7 @@
                     </Button>
 
                     <!-- CHẾ ĐỘ TỔNG HỢP: Button 2: Kiểm tra đơn vị gửi báo cáo -->
-                    <Button Classes="secondary" Click="OnCheckUnitsClick"
+                    <Button x:Name="CheckUnitsButton" Classes="secondary" Click="OnCheckUnitsClick"
                             IsEnabled="{Binding !IsLoading}"
                             IsVisible="{Binding IsAggregateCategory}"
                             ToolTip.Tip="Xem danh sách đơn vị được phân công, mã org và trạng thái nộp báo cáo">
@@ -357,10 +358,9 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- So sánh chỉ đọc: không ghi đè dữ liệu hiện có trong bảng. -->
+                    <!-- DÙNG CHUNG: Button 5: So sánh Excel (chỉ đọc: không ghi đè dữ liệu hiện có trong bảng) -->
                     <Button x:Name="CompareExcelButton" Classes="secondary" Click="OnCompareExcelClick"
                             IsEnabled="{Binding !IsLoading}"
-                            IsVisible="{Binding IsInputCategory}"
                             ToolTip.Tip="Chọn Excel để so sánh; các ô sai khác sẽ được đánh dấu đỏ">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock x:Name="CompareExcelIcon" Text="🔎" FontSize="13" VerticalAlignment="Center"/>
@@ -368,10 +368,9 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- CHẾ ĐỘ NHẬP LIỆU: Button 5: Xuất Excel -->
+                    <!-- DÙNG CHUNG: Button 6: Xuất Excel -->
                     <Button x:Name="ExportExcelButton" Classes="secondary" Click="OnExportExcelClick"
                             IsEnabled="{Binding !IsLoading}"
-                            IsVisible="{Binding IsInputCategory}"
                             ToolTip.Tip="Xuất (Export) toàn bộ dữ liệu bảng hiện tại ra file Excel (.xlsx)">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="📤" FontSize="13" VerticalAlignment="Center"/>
@@ -379,9 +378,10 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- DÙNG CHUNG: Button 6: Lưu số liệu lên hệ thống IOC -->
+                    <!-- CHẾ ĐỘ NHẬP LIỆU: Button 7: Lưu số liệu lên hệ thống IOC -->
                     <Button x:Name="SaveButton" Classes="primary" Click="OnSaveToServerClick"
                             IsEnabled="{Binding !IsSaving}"
+                            IsVisible="{Binding IsInputCategory}"
                             ToolTip.Tip="Gửi số liệu đã chỉnh sửa lên máy chủ IOC (FNC003_P220)">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="💾" FontSize="13" VerticalAlignment="Center"/>
@@ -389,7 +389,7 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- DÙNG CHUNG: Button 7: Trình lãnh đạo -->
+                    <!-- DÙNG CHUNG: Button 8: Trình lãnh đạo -->
                     <Button Classes="accent" Click="OnSubmitToLeaderClick"
                             IsEnabled="{Binding !IsSaving}"
                             ToolTip.Tip="Mở popup nhập ý kiến và trình báo cáo lên lãnh đạo phê duyệt">
@@ -397,65 +397,6 @@
                             <TextBlock Text="🚀" FontSize="13" VerticalAlignment="Center"/>
                             <TextBlock Text="Trình lãnh đạo" VerticalAlignment="Center"/>
                         </StackPanel>
-                    </Button>
-                </StackPanel>
-
-                <!-- RIGHT: Zoom Control -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <!-- Divider -->
-                    <Border Width="1" Height="24" Background="#E2E8F0" Margin="4 0"/>
-                    <!-- Zoom icon -->
-                    <TextBlock Text="🔍" FontSize="13" VerticalAlignment="Center" Opacity="0.6"/>
-                    <!-- Zoom Out button -->
-                    <Button x:Name="ZoomOutButton"
-                            Click="OnZoomOutClick"
-                            Width="24" Height="24" Padding="0"
-                            CornerRadius="4"
-                            Background="#F1F5F9"
-                            Foreground="#475569"
-                            FontSize="14" FontWeight="Bold"
-                            HorizontalContentAlignment="Center"
-                            VerticalContentAlignment="Center"
-                            ToolTip.Tip="Thu nhỏ (Ctrl + Cuộn xuống)"
-                            Cursor="Hand">
-                        <TextBlock Text="−" FontSize="15" FontWeight="Bold"/>
-                    </Button>
-                    <!-- Zoom Slider -->
-                    <Slider x:Name="ZoomSlider"
-                            Minimum="50" Maximum="200" Value="100"
-                            Width="110"
-                            TickFrequency="10"
-                            IsSnapToTickEnabled="True"
-                            VerticalAlignment="Center"
-                            ToolTip.Tip="Kéo để phóng to / thu nhỏ bảng"
-                            ValueChanged="OnZoomSliderChanged"/>
-                    <!-- Zoom In button -->
-                    <Button x:Name="ZoomInButton"
-                            Click="OnZoomInClick"
-                            Width="24" Height="24" Padding="0"
-                            CornerRadius="4"
-                            Background="#F1F5F9"
-                            Foreground="#475569"
-                            FontSize="14" FontWeight="Bold"
-                            HorizontalContentAlignment="Center"
-                            VerticalContentAlignment="Center"
-                            ToolTip.Tip="Phóng to (Ctrl + Cuộn lên)"
-                            Cursor="Hand">
-                        <TextBlock Text="+" FontSize="15" FontWeight="Bold"/>
-                    </Button>
-                    <!-- Zoom % label (click to reset) -->
-                    <Button x:Name="ZoomResetButton"
-                            Click="OnZoomResetClick"
-                            MinWidth="46" Height="24" Padding="4 0"
-                            CornerRadius="4"
-                            Background="#F1F5F9"
-                            Foreground="#334155"
-                            FontSize="12" FontWeight="SemiBold"
-                            HorizontalContentAlignment="Center"
-                            VerticalContentAlignment="Center"
-                            ToolTip.Tip="Nhấn để đặt lại về 100%"
-                            Cursor="Hand">
-                        <TextBlock x:Name="ZoomLabel" Text="100%" FontSize="12" FontWeight="SemiBold"/>
                     </Button>
                 </StackPanel>
             </DockPanel>
@@ -487,14 +428,30 @@
                             <Setter Property="Background" Value="{Binding RowBackground}"/>
                             <Setter Property="MinHeight" Value="{Binding CalculatedRowHeight}"/>
                         </Style>
-                        <!-- Việc chọn dữ liệu được quản lý theo từng ô ở code-behind.
-                             Giữ nền của hàng khi DataGrid đặt SelectedItem để không còn bôi đen cả hàng. -->
+                        <!-- Triệt tiêu hoàn toàn màu xanh bôi dòng mặc định của DataGrid khi chọn dòng:
+                             Ép buộc DataGridRow ở mọi trạng thái (selected, current, focus, pointerover) luôn giữ nguyên màu RowBackground gốc của dữ liệu -->
                         <Style Selector="DataGridRow:selected" x:DataType="models:IndicatorItem">
                             <Setter Property="Background" Value="{Binding RowBackground}"/>
+                        </Style>
+                        <Style Selector="DataGridRow:current" x:DataType="models:IndicatorItem">
+                            <Setter Property="Background" Value="{Binding RowBackground}"/>
+                        </Style>
+                        <Style Selector="DataGridRow:focus" x:DataType="models:IndicatorItem">
+                            <Setter Property="Background" Value="{Binding RowBackground}"/>
+                        </Style>
+                        <Style Selector="DataGridRow:focus-visible" x:DataType="models:IndicatorItem">
+                            <Setter Property="Background" Value="{Binding RowBackground}"/>
+                        </Style>
+                        <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
+                            <Setter Property="IsVisible" Value="False"/>
+                        </Style>
+                        <Style Selector="DataGridRow /template/ Rectangle#BackgroundRectangle">
+                            <Setter Property="IsVisible" Value="False"/>
                         </Style>
 
                     <!-- Tắt hoàn toàn viền focus đen mặc định của DataGridCell (để không bị viền đen ở ô Đơn vị tính) -->
                     <Style Selector="DataGridCell">
+                        <Setter Property="Cursor" Value="{DynamicResource ExcelCellCursor}"/>
                         <Setter Property="BorderThickness" Value="0"/>
                         <Setter Property="BorderBrush" Value="Transparent"/>
                         <Setter Property="VerticalAlignment" Value="Stretch"/>
@@ -529,11 +486,11 @@
                     <Style Selector="DataGridCell:focus /template/ Grid#FocusVisual">
                         <Setter Property="IsVisible" Value="False"/>
                     </Style>
-                    <!-- Vùng được kéo chọn: chỉ các ô nằm trong hình chữ nhật mới được tô màu. -->
+                    <!-- Vùng được kéo chọn: Nền cell giữ trong suốt, viền và màu được áp dụng trực tiếp trên TextBox -->
                     <Style Selector="DataGridCell.range-selected">
-                        <Setter Property="Background" Value="#BFDBFE"/>
-                        <Setter Property="BorderBrush" Value="#2563EB"/>
-                        <Setter Property="BorderThickness" Value="2"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderBrush" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
                     </Style>
 
                     <!-- Cố định chiều cao Header cột là 46px -->
@@ -558,11 +515,11 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate DataType="models:IndicatorItem">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <!-- Nút ➕ Chèn một dòng chỉ tiêu mới ngay dưới dòng này -->
+                                    <!-- Nút ➕: ở cha thêm cuối nhóm, ở con chèn ngay bên dưới -->
                                     <Button Classes="action-add-btn"
                                             Click="OnAddSubIndicatorClick"
                                             CommandParameter="{Binding}"
-                                            ToolTip.Tip="Chèn một dòng mới ở bên dưới dòng này">
+                                            ToolTip.Tip="Thêm chỉ tiêu con: cuối nhóm nếu chọn dòng cha, ngay bên dưới nếu chọn dòng con">
                                         <TextBlock Text="➕" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Button>
 
@@ -583,97 +540,21 @@
                     <DataGridTemplateColumn Header="STT" Width="65" CanUserResize="True" IsVisible="{Binding IsSttColumnVisible}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate DataType="models:IndicatorItem">
-                                <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="2">
-                                    <!-- Chế độ xem thông thường -->
-                                    <TextBlock Text="{Binding SttDisplay}" 
-                                               HorizontalAlignment="Center" 
-                                               VerticalAlignment="Center" 
-                                               FontWeight="{Binding NameFontWeight}"
-                                               Foreground="{Binding NameForeground}"
-                                               IsVisible="{Binding !IsSubInd}"/>
-                                    <!-- Chế độ chỉnh sửa cho chỉ tiêu con được thêm động -->
-                                    <TextBox Text="{Binding SttDisplay, Mode=TwoWay}"
-                                             Tag="STT"
-                                             GotFocus="OnCellTextBoxGotFocus"
-                                             HorizontalContentAlignment="Center"
-                                             VerticalContentAlignment="Center"
-                                             HorizontalAlignment="Stretch"
-                                             VerticalAlignment="Stretch"
-                                             MinHeight="30"
-                                             Background="#FFFFFF"
-                                             BorderBrush="#CBD5E1"
-                                             BorderThickness="1"
-                                             CornerRadius="4"
-                                             Padding="6 4"
-                                             FontWeight="SemiBold"
-                                             Foreground="#1E40AF"
-                                             IsVisible="{Binding IsSubInd}"/>
-                                </Grid>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-
-                    <!-- 2. Mã chỉ tiêu (Ẩn/Hiện động theo cấu hình hệ thống IOC) -->
-                    <DataGridTemplateColumn Header="Mã chỉ tiêu" Width="180" MinWidth="120" CanUserResize="True" IsVisible="{Binding IsCodeColumnVisible}">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate DataType="models:IndicatorItem">
-                                <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="2">
-                                    <!-- Chế độ xem thông thường -->
-                                    <TextBlock Text="{Binding IndCode}" 
-                                               HorizontalAlignment="Center" 
-                                               VerticalAlignment="Center" 
-                                               FontWeight="{Binding NameFontWeight}"
-                                               Foreground="{Binding NameForeground}"
-                                               TextTrimming="CharacterEllipsis"
-                                               IsVisible="{Binding !IsSubInd}"/>
-                                    <!-- Chế độ chỉnh sửa cho chỉ tiêu con được thêm động -->
-                                    <TextBox Text="{Binding IndCode, Mode=TwoWay}"
-                                             Tag="IndCode"
-                                             GotFocus="OnCellTextBoxGotFocus"
-                                             PlaceholderText="Mã chỉ tiêu..."
-                                             HorizontalContentAlignment="Center"
-                                             VerticalContentAlignment="Center"
-                                             HorizontalAlignment="Stretch"
-                                             VerticalAlignment="Stretch"
-                                             MinHeight="30"
-                                             Background="#FFFFFF"
-                                             BorderBrush="#CBD5E1"
-                                             BorderThickness="1"
-                                             CornerRadius="4"
-                                             Padding="6 4"
-                                             FontWeight="SemiBold"
-                                             Foreground="#1E40AF"
-                                             IsVisible="{Binding IsSubInd}"/>
-                                </Grid>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-
-                    <!-- 3. Tên chỉ tiêu / Nhiệm vụ (Độ rộng cố định theo kích thước API, không tự co giãn) -->
-                    <DataGridTemplateColumn Header="Tên chỉ tiêu / Nhiệm vụ" Width="400" MinWidth="200" CanUserResize="True">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate DataType="models:IndicatorItem">
-                                <Panel HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                    <!-- Chỉ tiêu thông thường: Giữ nguyên lề thụt IndentMargin và icon thư mục 📁 (cho header) / kim cương 🔹 (cho chỉ tiêu lá gốc) -->
-                                    <Grid Margin="{Binding IndentMargin}" VerticalAlignment="Center" ColumnDefinitions="Auto,*" IsVisible="{Binding !IsSubInd}">
-                                        <TextBlock Grid.Column="0" Text="📁 " IsVisible="{Binding IsHeader}" FontSize="12" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="0" Text="🔹 " IsVisible="{Binding IsNormalLeaf}" FontSize="10" Foreground="#64748B" VerticalAlignment="Center" Margin="0 0 4 0"/>
-                                        <TextBlock Grid.Column="1" 
-                                                   Text="{Binding IndName}" 
-                                                   FontWeight="{Binding NameFontWeight}" 
+                                <Border Tag="STT" CornerRadius="4" Padding="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                    <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                        <!-- Chế độ xem thông thường -->
+                                        <TextBlock Text="{Binding SttDisplay}" 
+                                                   HorizontalAlignment="Center" 
+                                                   VerticalAlignment="Center" 
+                                                   FontWeight="{Binding NameFontWeight}"
                                                    Foreground="{Binding NameForeground}"
-                                                   TextWrapping="Wrap"
-                                                   VerticalAlignment="Center"
-                                                   Margin="2 4"/>
-                                    </Grid>
-                                    
-                                    <!-- Chỉ tiêu con được thêm động: Không có icon 🔹, ô điền kéo dãn phẳng căng khít 100% giống hệt ô dữ liệu bình thường -->
-                                    <Grid Margin="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsVisible="{Binding IsSubInd}">
-                                        <TextBox Text="{Binding IndName, Mode=TwoWay}"
-                                                 Tag="IndName"
+                                                   IsVisible="{Binding !IsSubInd}"/>
+                                        <!-- Chế độ chỉnh sửa cho chỉ tiêu con được thêm động -->
+                                        <TextBox Text="{Binding SttDisplay, Mode=TwoWay}"
+                                                 views:ReportCellCursorBehavior.Enabled="True"
+                                                 Tag="STT"
                                                  GotFocus="OnCellTextBoxGotFocus"
-                                                 PlaceholderText="Nhập tên chỉ tiêu con..."
-                                                 HorizontalContentAlignment="Left"
+                                                 HorizontalContentAlignment="Center"
                                                  VerticalContentAlignment="Center"
                                                  HorizontalAlignment="Stretch"
                                                  VerticalAlignment="Stretch"
@@ -683,12 +564,98 @@
                                                  BorderThickness="1"
                                                  CornerRadius="4"
                                                  Padding="6 4"
-                                                 TextWrapping="Wrap"
-                                                 AcceptsReturn="True"
                                                  FontWeight="SemiBold"
-                                                 Foreground="#1E40AF"/>
+                                                 Foreground="#1E40AF"
+                                                 IsVisible="{Binding IsSubInd}"/>
                                     </Grid>
-                                </Panel>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- 2. Mã chỉ tiêu (Ẩn/Hiện động theo cấu hình hệ thống IOC) -->
+                    <DataGridTemplateColumn Header="Mã chỉ tiêu" Width="180" MinWidth="120" CanUserResize="True" IsVisible="{Binding IsCodeColumnVisible}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate DataType="models:IndicatorItem">
+                                <Border Tag="IndCode" CornerRadius="4" Padding="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                    <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                        <!-- Chế độ xem thông thường -->
+                                        <TextBlock Text="{Binding IndCode}" 
+                                                   HorizontalAlignment="Center" 
+                                                   VerticalAlignment="Center" 
+                                                   FontWeight="{Binding NameFontWeight}"
+                                                   Foreground="{Binding NameForeground}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   IsVisible="{Binding !IsSubInd}"/>
+                                        <!-- Chế độ chỉnh sửa cho chỉ tiêu con được thêm động -->
+                                        <TextBox Text="{Binding IndCode, Mode=TwoWay}"
+                                                 views:ReportCellCursorBehavior.Enabled="True"
+                                                 Tag="IndCode"
+                                                 GotFocus="OnCellTextBoxGotFocus"
+                                                 PlaceholderText="Mã chỉ tiêu..."
+                                                 HorizontalContentAlignment="Center"
+                                                 VerticalContentAlignment="Center"
+                                                 HorizontalAlignment="Stretch"
+                                                 VerticalAlignment="Stretch"
+                                                 MinHeight="30"
+                                                 Background="#FFFFFF"
+                                                 BorderBrush="#CBD5E1"
+                                                 BorderThickness="1"
+                                                 CornerRadius="4"
+                                                 Padding="6 4"
+                                                 FontWeight="SemiBold"
+                                                 Foreground="#1E40AF"
+                                                 IsVisible="{Binding IsSubInd}"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- 3. Tên chỉ tiêu / Nhiệm vụ (Độ rộng cố định theo kích thước API, không tự co giãn) -->
+                    <DataGridTemplateColumn Header="Tên chỉ tiêu / Nhiệm vụ" Width="400" MinWidth="200" CanUserResize="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate DataType="models:IndicatorItem">
+                                <Border Tag="IndName" CornerRadius="4" Padding="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                    <Panel HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                        <!-- Chỉ tiêu thông thường: Giữ nguyên lề thụt IndentMargin và icon thư mục 📁 (cho header) / kim cương 🔹 (cho chỉ tiêu lá gốc) -->
+                                        <Grid Margin="{Binding IndentMargin}" VerticalAlignment="Center" ColumnDefinitions="Auto,*" IsVisible="{Binding !IsSubInd}">
+                                            <TextBlock Grid.Column="0" Text="📁 " IsVisible="{Binding IsHeader}" FontSize="12" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="0" Text="🔹 " IsVisible="{Binding IsNormalLeaf}" FontSize="10" Foreground="#64748B" VerticalAlignment="Center" Margin="0 0 4 0"/>
+                                            <TextBlock Grid.Column="1" 
+                                                       Text="{Binding IndName}" 
+                                                       FontWeight="{Binding NameFontWeight}" 
+                                                       Foreground="{Binding NameForeground}"
+                                                       TextWrapping="Wrap"
+                                                       VerticalAlignment="Center"
+                                                       Margin="2 4"/>
+                                        </Grid>
+                                        
+                                        <!-- Chỉ tiêu con được thêm động: Không có icon 🔹, ô điền kéo dãn phẳng căng khít 100% giống hệt ô dữ liệu bình thường -->
+                                        <Grid Margin="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsVisible="{Binding IsSubInd}">
+                                            <TextBox Text="{Binding IndName, Mode=TwoWay}"
+                                                     views:ReportCellCursorBehavior.Enabled="True"
+                                                     Tag="IndName"
+                                                     GotFocus="OnCellTextBoxGotFocus"
+                                                     PlaceholderText="Nhập tên chỉ tiêu con..."
+                                                     HorizontalContentAlignment="Left"
+                                                     VerticalContentAlignment="Center"
+                                                     HorizontalAlignment="Stretch"
+                                                     VerticalAlignment="Stretch"
+                                                     MinHeight="30"
+                                                     Background="#FFFFFF"
+                                                     BorderBrush="#CBD5E1"
+                                                     BorderThickness="1"
+                                                     CornerRadius="4"
+                                                     Padding="6 4"
+                                                     TextWrapping="Wrap"
+                                                     AcceptsReturn="True"
+                                                     FontWeight="SemiBold"
+                                                     Foreground="#1E40AF"
+                                                     IsVisible="{Binding IsSubInd}"/>
+                                        </Grid>
+                                    </Panel>
+                                </Border>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
@@ -697,33 +664,36 @@
                     <DataGridTemplateColumn Header="Đơn vị tính" Width="110" MinWidth="80" CanUserResize="True" IsVisible="{Binding IsUnitColumnVisible}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate DataType="models:IndicatorItem">
-                                <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="2">
-                                    <!-- Chỉ tiêu thông thường: Xem text -->
-                                    <TextBlock Text="{Binding IndUnit}" 
-                                               HorizontalAlignment="Center" 
-                                               VerticalAlignment="Center"
-                                               Foreground="#334155"
-                                               TextTrimming="CharacterEllipsis"
-                                               IsVisible="{Binding !IsSubInd}"/>
-                                    <!-- Chỉ tiêu con thêm động: Cho phép sửa đơn vị tính chuẩn như ô bình thường -->
-                                    <TextBox Text="{Binding IndUnit, Mode=TwoWay}"
-                                             Tag="IndUnit"
-                                             GotFocus="OnCellTextBoxGotFocus"
-                                             PlaceholderText="Đơn vị..."
-                                             HorizontalContentAlignment="Center"
-                                             VerticalContentAlignment="Center"
-                                             HorizontalAlignment="Stretch"
-                                             VerticalAlignment="Stretch"
-                                             MinHeight="30"
-                                             Background="#FFFFFF"
-                                             BorderBrush="#CBD5E1"
-                                             BorderThickness="1"
-                                             CornerRadius="4"
-                                             Padding="6 4"
-                                             FontWeight="SemiBold"
-                                             Foreground="#1E40AF"
-                                             IsVisible="{Binding IsSubInd}"/>
-                                </Grid>
+                                <Border Tag="IndUnit" CornerRadius="4" Padding="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                    <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                        <!-- Chỉ tiêu thông thường: Xem text -->
+                                        <TextBlock Text="{Binding IndUnit}" 
+                                                   HorizontalAlignment="Center" 
+                                                   VerticalAlignment="Center"
+                                                   Foreground="#334155"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   IsVisible="{Binding !IsSubInd}"/>
+                                        <!-- Chỉ tiêu con thêm động: Cho phép sửa đơn vị tính chuẩn như ô bình thường -->
+                                        <TextBox Text="{Binding IndUnit, Mode=TwoWay}"
+                                                 views:ReportCellCursorBehavior.Enabled="True"
+                                                 Tag="IndUnit"
+                                                 GotFocus="OnCellTextBoxGotFocus"
+                                                 PlaceholderText="Đơn vị..."
+                                                 HorizontalContentAlignment="Center"
+                                                 VerticalContentAlignment="Center"
+                                                 HorizontalAlignment="Stretch"
+                                                 VerticalAlignment="Stretch"
+                                                 MinHeight="30"
+                                                 Background="#FFFFFF"
+                                                 BorderBrush="#CBD5E1"
+                                                 BorderThickness="1"
+                                                 CornerRadius="4"
+                                                 Padding="6 4"
+                                                 FontWeight="SemiBold"
+                                                 Foreground="#1E40AF"
+                                                 IsVisible="{Binding IsSubInd}"/>
+                                    </Grid>
+                                </Border>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
@@ -758,17 +728,76 @@
             </Panel>
         </Border>
 
-        <!-- 4. Bottom Status Bar & Close Button -->
-        <Border Grid.Row="3" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="0 1 0 0" Padding="16 10">
+        <!-- 4. Bottom Status Bar & Zoom Control -->
+        <Border Grid.Row="3" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="0 1 0 0" Padding="16 8">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Text="📋 Hướng dẫn: Có thể copy nhiều ô trong Excel và bấm Ctrl+V vào bảng để dán. Nếu hết phiên đăng nhập, có thể Export Excel để lưu dữ liệu đã điền" 
                                FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0 0 16 0"/>
                 </StackPanel>
 
-                <Button Grid.Column="1" Classes="secondary" Click="OnCloseClick" Padding="16 6">
-                    <TextBlock Text="Đóng"/>
-                </Button>
+                <!-- RIGHT: Zoom Control đặt tại góc dưới -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <!-- Zoom icon -->
+                    <TextBlock Text="🔍" FontSize="13" VerticalAlignment="Center" Opacity="0.6"/>
+                    <!-- Zoom Out button -->
+                    <Button x:Name="ZoomOutButton"
+                            Click="OnZoomOutClick"
+                            Width="26" Height="26" Padding="0"
+                            CornerRadius="4"
+                            Background="#FFFFFF"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="1"
+                            Foreground="#475569"
+                            FontSize="14" FontWeight="Bold"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"
+                            ToolTip.Tip="Thu nhỏ (Ctrl + Cuộn xuống)"
+                            Cursor="Hand">
+                        <TextBlock Text="−" FontSize="15" FontWeight="Bold"/>
+                    </Button>
+                    <!-- Zoom Slider -->
+                    <Slider x:Name="ZoomSlider"
+                            Minimum="50" Maximum="200" Value="100"
+                            Width="110"
+                            TickFrequency="10"
+                            IsSnapToTickEnabled="True"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Kéo để phóng to / thu nhỏ bảng"
+                            ValueChanged="OnZoomSliderChanged"/>
+                    <!-- Zoom In button -->
+                    <Button x:Name="ZoomInButton"
+                            Click="OnZoomInClick"
+                            Width="26" Height="26" Padding="0"
+                            CornerRadius="4"
+                            Background="#FFFFFF"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="1"
+                            Foreground="#475569"
+                            FontSize="14" FontWeight="Bold"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"
+                            ToolTip.Tip="Phóng to (Ctrl + Cuộn lên)"
+                            Cursor="Hand">
+                        <TextBlock Text="+" FontSize="15" FontWeight="Bold"/>
+                    </Button>
+                    <!-- Zoom % label (click to reset) -->
+                    <Button x:Name="ZoomResetButton"
+                            Click="OnZoomResetClick"
+                            MinWidth="48" Height="26" Padding="4 0"
+                            CornerRadius="4"
+                            Background="#FFFFFF"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="1"
+                            Foreground="#334155"
+                            FontSize="12" FontWeight="SemiBold"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"
+                            ToolTip.Tip="Nhấn để đặt lại về 100%"
+                            Cursor="Hand">
+                        <TextBlock x:Name="ZoomLabel" Text="100%" FontSize="12" FontWeight="SemiBold"/>
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
 

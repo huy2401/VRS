@@ -48,16 +48,36 @@ ENV/
 dist/
 build/
 
-# --- File Dữ Liệu Tạm, Backup, HAR & Scratch/Test Scripts ---
+# --- File Dữ Liệu Tạm, Backup, HAR, Traffic Logs & Scratch/Test Scripts ---
 Backup/
 backup/
+baocao.hatinh.gov.vn/
+payload.json
+restservice_payloads_*.json
 *.har
 har.txt
 *.bak
 *.swp
 *~
+*.zip
+*.xlsx
 thumbs.db
 desktop.ini
+
+# --- Android & Mobile Build Artifacts & Signing Keys ---
+*.apk
+*.aab
+*.keystore
+*.jks
+.gradle/
+google-services.json
+GoogleService-Info.plist
+
+# --- Test Results & Code Coverage ---
+[Tt]est[Rr]esults/
+*.trx
+*.coverage
+*.coveragexml
 
 # --- Tài Khoản & Thông Tin Bảo Mật Cục Bộ (Không đẩy thông tin đăng nhập lên Git) ---
 saved_account.json

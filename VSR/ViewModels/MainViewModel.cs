@@ -2,16 +2,34 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using VSR.Models;
 using VSR.Services;
+using VSR.Helpers;
 
 namespace VSR.ViewModels;
 
 public class MainViewModel : ViewModelBase
 {
+    public ReportNavigationViewModel Navigation { get; } = new();
+    public ReportListViewModel ReportList { get; }
+    public NotificationCenterViewModel NotificationCenter { get; }
+    private void OnNotificationsChanged()
+    {
+        if (SelectedNavIndex == 2 && Session != null)
+        {
+            foreach (var item in NotificationCenter.Notifications.Where(n => n.IsUnread && n.GetTargetCategoryIndex(Session) == 2))
+                if (!_trackingNewNotifsSnapshot.Any(n => n.MsgIdString == item.MsgIdString)) _trackingNewNotifsSnapshot.Add(item);
+        }
+        ApplyFilter();
+        NotifyCountersChanged();
+    }
+
     private readonly AuthService _authService;
-    private readonly ReportService _reportService;
+    private readonly VSR.Services.ReportAggregationService _reportAggregationService = new();
+    private readonly VSR.Services.ReportCatalogService _reportCatalogService = new();
 
     private bool _isLoggedIn;
     private AuthSession? _session;
@@ -20,6 +38,7 @@ public class MainViewModel : ViewModelBase
 
     // Navigation state: 0 = Nhập báo cáo số liệu, 1 = Gửi báo cáo
     private int _selectedNavIndex = 0;
+    private CancellationTokenSource? _tabCts;
 
     // Unified Search & Filters
     private string _searchKeyword = string.Empty;
@@ -72,11 +91,23 @@ public class MainViewModel : ViewModelBase
         {
             if (SetProperty(ref _session, value))
             {
+                NotificationCenter.Reset();
                 OnPropertyChanged(nameof(UserDisplayInfo));
                 OnPropertyChanged(nameof(SessionDetails));
+                OnPropertyChanged(nameof(IsInputTabVisible));
+                OnPropertyChanged(nameof(IsSubmitTabVisible));
+                OnPropertyChanged(nameof(IsTrackingTabVisible));
+                OnPropertyChanged(nameof(IsApprovalTabVisible));
+                OnPropertyChanged(nameof(IsAggregateTabVisible));
             }
         }
     }
+
+    public bool IsInputTabVisible => Session?.IsInputTabAllowed ?? true;
+    public bool IsSubmitTabVisible => Session?.IsSubmitTabAllowed ?? true;
+    public bool IsTrackingTabVisible => Session?.IsTrackingTabAllowed ?? true;
+    public bool IsApprovalTabVisible => Session?.IsApprovalTabAllowed ?? true;
+    public bool IsAggregateTabVisible => Session?.IsAggregateTabAllowed ?? true;
 
     public string UserDisplayInfo => Session != null
         ? $"{Session.Username} (Org ID: {Session.OrgId}, User ID: {Session.UserId})"
@@ -111,81 +142,14 @@ public class MainViewModel : ViewModelBase
         {
             if (SetProperty(ref _selectedNavIndex, value))
             {
+                Navigation.SelectedIndex = value;
                 OnPropertyChanged(nameof(IsInputTabSelected));
                 OnPropertyChanged(nameof(IsSubmitTabSelected));
                 OnPropertyChanged(nameof(IsTrackingTabSelected));
                 OnPropertyChanged(nameof(IsApprovalTabSelected));
                 OnPropertyChanged(nameof(IsAggregateTabSelected));
                 OnPropertyChanged(nameof(IsSelectionColumnVisible));
-                OnPropertyChanged(nameof(IsSttColumnVisible));
                 OnPropertyChanged(nameof(CanShowBatchAggregate));
-                OnPropertyChanged(nameof(SelectedInputReportsCount));
-                OnPropertyChanged(nameof(HasSelectedInputReports));
-                OnPropertyChanged(nameof(SelectedAggregateReportsCount));
-                OnPropertyChanged(nameof(HasSelectedAggregateReports));
-                OnPropertyChanged(nameof(SelectedSubmitReportsCount));
-                OnPropertyChanged(nameof(HasSelectedSubmitReports));
-                OnPropertyChanged(nameof(SelectedApprovalReportsCount));
-                OnPropertyChanged(nameof(HasSelectedApprovalReports));
-                OnPropertyChanged(nameof(CurrentTabTitle));
-                OnPropertyChanged(nameof(CurrentTabDescription));
-                OnPropertyChanged(nameof(CurrentTabBadgeBackground));
-                OnPropertyChanged(nameof(CurrentTabBadgeForeground));
-
-                // Visual properties for Tab 1
-                OnPropertyChanged(nameof(InputTabBackground));
-                OnPropertyChanged(nameof(InputTabBorderBrush));
-                OnPropertyChanged(nameof(InputTabBorderThickness));
-                OnPropertyChanged(nameof(InputTabForeground));
-                OnPropertyChanged(nameof(InputTabFontWeight));
-                OnPropertyChanged(nameof(InputTabSubForeground));
-                OnPropertyChanged(nameof(InputTabBadgeBackground));
-                OnPropertyChanged(nameof(InputTabBadgeBorder));
-                OnPropertyChanged(nameof(InputTabBadgeForeground));
-
-                // Visual properties for Tab 2
-                OnPropertyChanged(nameof(SubmitTabBackground));
-                OnPropertyChanged(nameof(SubmitTabBorderBrush));
-                OnPropertyChanged(nameof(SubmitTabBorderThickness));
-                OnPropertyChanged(nameof(SubmitTabForeground));
-                OnPropertyChanged(nameof(SubmitTabFontWeight));
-                OnPropertyChanged(nameof(SubmitTabSubForeground));
-                OnPropertyChanged(nameof(SubmitTabBadgeBackground));
-                OnPropertyChanged(nameof(SubmitTabBadgeBorder));
-                OnPropertyChanged(nameof(SubmitTabBadgeForeground));
-
-                // Visual properties for Tab 3
-                OnPropertyChanged(nameof(TrackingTabBackground));
-                OnPropertyChanged(nameof(TrackingTabBorderBrush));
-                OnPropertyChanged(nameof(TrackingTabBorderThickness));
-                OnPropertyChanged(nameof(TrackingTabForeground));
-                OnPropertyChanged(nameof(TrackingTabFontWeight));
-                OnPropertyChanged(nameof(TrackingTabSubForeground));
-                OnPropertyChanged(nameof(TrackingTabBadgeBackground));
-                OnPropertyChanged(nameof(TrackingTabBadgeBorder));
-                OnPropertyChanged(nameof(TrackingTabBadgeForeground));
-
-                // Visual properties for Tab 4
-                OnPropertyChanged(nameof(ApprovalTabBackground));
-                OnPropertyChanged(nameof(ApprovalTabBorderBrush));
-                OnPropertyChanged(nameof(ApprovalTabBorderThickness));
-                OnPropertyChanged(nameof(ApprovalTabForeground));
-                OnPropertyChanged(nameof(ApprovalTabFontWeight));
-                OnPropertyChanged(nameof(ApprovalTabSubForeground));
-                OnPropertyChanged(nameof(ApprovalTabBadgeBackground));
-                OnPropertyChanged(nameof(ApprovalTabBadgeBorder));
-                OnPropertyChanged(nameof(ApprovalTabBadgeForeground));
-
-                // Visual properties for Tab 5 (Tổng hợp báo cáo)
-                OnPropertyChanged(nameof(AggregateTabBackground));
-                OnPropertyChanged(nameof(AggregateTabBorderBrush));
-                OnPropertyChanged(nameof(AggregateTabBorderThickness));
-                OnPropertyChanged(nameof(AggregateTabForeground));
-                OnPropertyChanged(nameof(AggregateTabFontWeight));
-                OnPropertyChanged(nameof(AggregateTabSubForeground));
-                OnPropertyChanged(nameof(AggregateTabBadgeBackground));
-                OnPropertyChanged(nameof(AggregateTabBadgeBorder));
-                OnPropertyChanged(nameof(AggregateTabBadgeForeground));
 
                 UpdateStatusFilterOptions();
                 UpdateAvailableOrgNames();
@@ -200,14 +164,43 @@ public class MainViewModel : ViewModelBase
     public bool IsInputTabSelected => SelectedNavIndex == 0;
     public bool IsSubmitTabSelected => SelectedNavIndex == 1;
     public bool IsTrackingTabSelected => SelectedNavIndex == 2;
+    private int _expiredReportsCount;
+    public int ExpiredReportsCount => _expiredReportsCount;
+    public bool HasExpiredReports => ExpiredReportsCount > 0;
+    private void SetExpiredCount(int count)
+    {
+        _expiredReportsCount = count;
+        OnPropertyChanged(nameof(ExpiredReportsCount));
+        OnPropertyChanged(nameof(HasExpiredReports));
+    }
+    private async Task RefreshExpiredCountAsync()
+    {
+        var session = Session;
+        if (session == null || !session.IsTrackingTabAllowed) return;
+        var (reports, error) = await _reportCatalogService.GetReportsForTabAsync(session, 5);
+        if (ReferenceEquals(Session, session) && string.IsNullOrEmpty(error))
+            SetExpiredCount(reports.Count(r => r.IsExpiredReport));
+    }
+    public void SelectExpiredTab()
+    {
+        if (SelectedNavIndex == 5 && !IsLoadingReports) return;
+        SelectedNavIndex = 5;
+        _ = SwitchTabAndReloadAsync(5);
+    }
     public bool IsApprovalTabSelected => SelectedNavIndex == 3;
     public bool IsAggregateTabSelected => SelectedNavIndex == 4;
-    public bool IsSelectionColumnVisible => IsInputTabSelected || IsSubmitTabSelected || IsApprovalTabSelected || IsAggregateTabSelected;
-    public bool IsSttColumnVisible => IsTrackingTabSelected;
+    public bool IsSelectionColumnVisible => SelectedNavIndex == 5 || IsInputTabSelected || IsSubmitTabSelected || IsTrackingTabSelected || IsApprovalTabSelected || IsAggregateTabSelected;
     public bool CanShowBatchAggregate => IsAggregateTabSelected;
     public bool CanShowBatchApproveButton => IsApprovalTabSelected && SelectedStatusFilter != "Báo cáo đã được duyệt";
     public bool CanShowBatchRejectButton => IsApprovalTabSelected && SelectedStatusFilter == "Báo cáo đã được duyệt";
     public bool CanShowBatchCorrectionButton => IsApprovalTabSelected && SelectedStatusFilter != "Báo cáo đã được duyệt";
+
+    private double _firstColumnWidth = 50;
+    public double FirstColumnWidth
+    {
+        get => _firstColumnWidth;
+        set => SetProperty(ref _firstColumnWidth, value);
+    }
 
     private int _threadCount = 3;
     public int ThreadCount
@@ -236,97 +229,6 @@ public class MainViewModel : ViewModelBase
         get => _batchProgressText;
         set => SetProperty(ref _batchProgressText, value);
     }
-
-    // Visual state for Tab 1 (Nhập báo cáo số liệu)
-    public string InputTabBackground => IsInputTabSelected ? "#FFF7ED" : "Transparent";
-    public string InputTabBorderBrush => IsInputTabSelected ? "#EA580C" : "#E2E8F0";
-    public string InputTabBorderThickness => IsInputTabSelected ? "1.5" : "1";
-    public string InputTabForeground => IsInputTabSelected ? "#C2410C" : "#334155";
-    public string InputTabFontWeight => IsInputTabSelected ? "Bold" : "Normal";
-    public string InputTabSubForeground => IsInputTabSelected ? "#EA580C" : "#94A3B8";
-    public string InputTabBadgeBackground => IsInputTabSelected ? "#FFEDD5" : "#F8FAFC";
-    public string InputTabBadgeBorder => IsInputTabSelected ? "#EA580C" : "#E2E8F0";
-    public string InputTabBadgeForeground => IsInputTabSelected ? "#9A3412" : "#64748B";
-
-    // Visual state for Tab 2 (Gửi báo cáo)
-    public string SubmitTabBackground => IsSubmitTabSelected ? "#EFF6FF" : "Transparent";
-    public string SubmitTabBorderBrush => IsSubmitTabSelected ? "#2563EB" : "#E2E8F0";
-    public string SubmitTabBorderThickness => IsSubmitTabSelected ? "1.5" : "1";
-    public string SubmitTabForeground => IsSubmitTabSelected ? "#1E40AF" : "#334155";
-    public string SubmitTabFontWeight => IsSubmitTabSelected ? "Bold" : "Normal";
-    public string SubmitTabSubForeground => IsSubmitTabSelected ? "#2563EB" : "#94A3B8";
-    public string SubmitTabBadgeBackground => IsSubmitTabSelected ? "#DBEAFE" : "#F8FAFC";
-    public string SubmitTabBadgeBorder => IsSubmitTabSelected ? "#2563EB" : "#E2E8F0";
-    public string SubmitTabBadgeForeground => IsSubmitTabSelected ? "#1E3A8A" : "#64748B";
-
-    // Visual state for Tab 3 (Theo dõi trạng thái báo cáo)
-    public string TrackingTabBackground => IsTrackingTabSelected ? "#F0FDF4" : "Transparent";
-    public string TrackingTabBorderBrush => IsTrackingTabSelected ? "#16A34A" : "#E2E8F0";
-    public string TrackingTabBorderThickness => IsTrackingTabSelected ? "1.5" : "1";
-    public string TrackingTabForeground => IsTrackingTabSelected ? "#15803D" : "#334155";
-    public string TrackingTabFontWeight => IsTrackingTabSelected ? "Bold" : "Normal";
-    public string TrackingTabSubForeground => IsTrackingTabSelected ? "#16A34A" : "#94A3B8";
-    public string TrackingTabBadgeBackground => IsTrackingTabSelected ? "#DCFCE7" : "#F8FAFC";
-    public string TrackingTabBadgeBorder => IsTrackingTabSelected ? "#16A34A" : "#E2E8F0";
-    public string TrackingTabBadgeForeground => IsTrackingTabSelected ? "#14532D" : "#64748B";
-
-    // Visual state for Tab 4 (Duyệt báo cáo)
-    public string ApprovalTabBackground => IsApprovalTabSelected ? "#F5F3FF" : "Transparent";
-    public string ApprovalTabBorderBrush => IsApprovalTabSelected ? "#7C3AED" : "#E2E8F0";
-    public string ApprovalTabBorderThickness => IsApprovalTabSelected ? "1.5" : "1";
-    public string ApprovalTabForeground => IsApprovalTabSelected ? "#6D28D9" : "#334155";
-    public string ApprovalTabFontWeight => IsApprovalTabSelected ? "Bold" : "Normal";
-    public string ApprovalTabSubForeground => IsApprovalTabSelected ? "#7C3AED" : "#94A3B8";
-    public string ApprovalTabBadgeBackground => IsApprovalTabSelected ? "#EDE9FE" : "#F8FAFC";
-    public string ApprovalTabBadgeBorder => IsApprovalTabSelected ? "#7C3AED" : "#E2E8F0";
-    public string ApprovalTabBadgeForeground => IsApprovalTabSelected ? "#5B21B6" : "#64748B";
-
-    // Visual state for Tab 5 (Tổng hợp báo cáo)
-    public string AggregateTabBackground => IsAggregateTabSelected ? "#FEF3C7" : "Transparent";
-    public string AggregateTabBorderBrush => IsAggregateTabSelected ? "#D97706" : "#E2E8F0";
-    public string AggregateTabBorderThickness => IsAggregateTabSelected ? "1.5" : "1";
-    public string AggregateTabForeground => IsAggregateTabSelected ? "#B45309" : "#334155";
-    public string AggregateTabFontWeight => IsAggregateTabSelected ? "Bold" : "Normal";
-    public string AggregateTabSubForeground => IsAggregateTabSelected ? "#D97706" : "#94A3B8";
-    public string AggregateTabBadgeBackground => IsAggregateTabSelected ? "#FDE68A" : "#F8FAFC";
-    public string AggregateTabBadgeBorder => IsAggregateTabSelected ? "#D97706" : "#E2E8F0";
-    public string AggregateTabBadgeForeground => IsAggregateTabSelected ? "#92400E" : "#64748B";
-
-    public string CurrentTabTitle => SelectedNavIndex switch
-    {
-        0 => "Danh sách nhập báo cáo số liệu",
-        1 => "Danh sách gửi báo cáo",
-        2 => "Danh sách trạng thái báo cáo đã gửi",
-        3 => "Danh sách duyệt báo cáo",
-        _ => "Danh sách tổng hợp báo cáo"
-    };
-
-    public string CurrentTabDescription => SelectedNavIndex switch
-    {
-        0 => "Bao gồm các báo cáo đang nhập liệu và bị từ chối / yêu cầu nhập lại",
-        1 => "Bao gồm các báo cáo đã trình lãnh đạo và lãnh đạo đã phê duyệt",
-        2 => "Bao gồm các báo cáo đã gửi lên cấp trên và báo cáo đã được duyệt",
-        3 => "Bao gồm các báo cáo chờ duyệt (Đã gửi) và báo cáo đã được duyệt cấp đơn vị",
-        _ => "Bao gồm các biểu mẫu tổng hợp số liệu trực tiếp từ các đơn vị sở ban ngành theo API IOC"
-    };
-
-    public string CurrentTabBadgeBackground => SelectedNavIndex switch
-    {
-        0 => "#FFF7ED",
-        1 => "#EFF6FF",
-        2 => "#F0FDF4",
-        3 => "#F5F3FF",
-        _ => "#FEF3C7"
-    };
-
-    public string CurrentTabBadgeForeground => SelectedNavIndex switch
-    {
-        0 => "#C2410C",
-        1 => "#1E40AF",
-        2 => "#15803D",
-        3 => "#6D28D9",
-        _ => "#B45309"
-    };
 
     /// <summary>
     /// Từ khóa tìm kiếm trong dropdown (gõ vào ô search thứ 2 để lọc danh sách)
@@ -407,6 +309,12 @@ public class MainViewModel : ViewModelBase
                 OnPropertyChanged(nameof(CanShowBatchRejectButton));
                 OnPropertyChanged(nameof(CanShowBatchCorrectionButton));
 
+                if (value == "Báo cáo đã được duyệt")
+                {
+                    ReportList.ExpandedGroups.Clear();
+                    ReportList.CollapsedGroups.Clear();
+                }
+
                 if (SelectedNavIndex == 3 && value == "Báo cáo đã được duyệt" && !_hasLoadedApprovalApprovedReports)
                 {
                     _ = LoadApprovedApprovalReportsAsync();
@@ -426,7 +334,7 @@ public class MainViewModel : ViewModelBase
         IsLoadingReports = true;
         StatusMessage = "Đang tải danh sách báo cáo đã được duyệt...";
 
-        var (reports, error) = await _reportService.FetchApprovalReportsAsync(Session, includeApproved: true);
+        var (reports, error) = await _reportCatalogService.FetchApprovalReportsAsync(Session, includeApproved: true);
 
         IsLoadingReports = false;
 
@@ -459,133 +367,80 @@ public class MainViewModel : ViewModelBase
         }
     }
 
-    public ObservableCollection<ReportItem> FilteredReports { get; } = new();
     public ObservableCollection<string> AvailableReportNames { get; } = new();
     public ObservableCollection<string> FilteredReportNames { get; } = new();
     public ObservableCollection<string> PeriodFilters { get; } = new();
     public ObservableCollection<string> StatusFilters { get; } = new();
 
+    private readonly List<NotificationItem> _trackingNewNotifsSnapshot = new();
+    private int _lastFilteredActualReportsCount = 0;
+
     public int TotalCount => _allReports.Count;
-    public int FilteredCount => FilteredReports.Count;
+    public int FilteredCount => _lastFilteredActualReportsCount;
     public bool IsEmptyStateVisible => FilteredCount == 0 && !IsLoadingReports;
-    public int InputReportsCount => _allReports.Count(r => r.IsInputCategory);
-    public int SubmitReportsCount => _allReports.Count(r => r.IsSubmitCategory);
-    public int TrackingReportsCount => _allReports.Count(r => r.IsTrackingCategory);
-    
+    private bool _reportSessionExpired;
+    public string EmptyStateTitle => _reportSessionExpired
+        ? "Có thể đã hết phiên đăng nhập."
+        : "Không tìm thấy báo cáo nào phù hợp";
+    public string EmptyStateDescription => _reportSessionExpired
+        ? "Vui lòng thử đăng xuất và đăng nhập lại."
+        : "Thử chọn biểu mẫu khác, đơn vị hoặc đổi bộ lọc kỳ / trạng thái.";
+
+    private void SetReportSessionExpired(bool expired)
+    {
+        _reportSessionExpired = expired;
+        OnPropertyChanged(nameof(EmptyStateTitle));
+        OnPropertyChanged(nameof(EmptyStateDescription));
+    }
+
     /// <summary>
-    /// Số lượng huy hiệu Duyệt báo cáo: Chỉ tính các Báo cáo đã gửi & Yêu cầu đính chính (Báo cáo cần xử lý)
+    /// Đếm số lượng thông báo chưa đọc liên quan đến mục (Tab)
     /// </summary>
-    public int ApprovalReportsCount => _allReports.Count(r => r.IsApprovalCategory && (r.StateId == 3 || r.Status == "3" || r.CorrectionReq > 0 || r.DisplayStatusName.Contains("đã gửi")));
-    
-    public int AggregateReportsCount => _allReports.Count(r => r.IsAggregateCategory);
+    public int GetUnreadNotificationCountForCategory(int categoryIndex)
+    {
+        var unread = NotificationIdentity.LatestUnread(NotificationCenter.Notifications);
+        if (unread.Count == 0) return 0;
+        return unread.Count(n => n.GetTargetCategoryIndex(Session) == categoryIndex);
+    }
+
+    public int InputNotificationCount => GetUnreadNotificationCountForCategory(0);
+    public int SubmitNotificationCount => GetUnreadNotificationCountForCategory(1);
+    public int TrackingNotificationCount => GetUnreadNotificationCountForCategory(2);
+    public int ApprovalNotificationCount => GetUnreadNotificationCountForCategory(3);
+    public int AggregateNotificationCount => GetUnreadNotificationCountForCategory(4);
+
+    // Chuyển số bên cạnh mục từ số lượng báo cáo bên trong sang số thông báo liên quan theo yêu cầu
+    public int InputReportsCount => InputNotificationCount;
+    public int SubmitReportsCount => SubmitNotificationCount;
+    public int TrackingReportsCount => TrackingNotificationCount;
+    public int ApprovalReportsCount => ApprovalNotificationCount;
+    public int AggregateReportsCount => AggregateNotificationCount;
+
+    // Các thuộc tính hiển thị huy hiệu "+n mới" bên cạnh các tab menu (nền đỏ, chữ trắng)
+    public string InputTabBadgeText => InputReportsCount > 0 ? $"+{InputReportsCount} mới" : "";
+    public bool HasInputTabBadge => InputReportsCount > 0;
+
+    public string SubmitTabBadgeText => SubmitReportsCount > 0 ? $"+{SubmitReportsCount} mới" : "";
+    public bool HasSubmitTabBadge => SubmitReportsCount > 0;
+
+    public string TrackingTabBadgeText => TrackingReportsCount > 0 ? $"+{TrackingReportsCount} mới" : "";
+    public bool HasTrackingTabBadge => TrackingReportsCount > 0;
+
+    public string ApprovalTabBadgeText => ApprovalReportsCount > 0 ? $"+{ApprovalReportsCount} mới" : "";
+    public bool HasApprovalTabBadge => ApprovalReportsCount > 0;
+
+    public string AggregateTabBadgeText => AggregateReportsCount > 0 ? $"+{AggregateReportsCount} mới" : "";
+    public bool HasAggregateTabBadge => AggregateReportsCount > 0;
+
     public int CurrentTabTotalCount => SelectedNavIndex switch
     {
         0 => InputReportsCount,
         1 => SubmitReportsCount,
         2 => TrackingReportsCount,
+        5 => ExpiredReportsCount,
         3 => ApprovalReportsCount,
         _ => AggregateReportsCount
     };
-
-    public int SelectedInputReportsCount => FilteredReports.Count(r => r.IsSelected && r.IsInputCategory);
-    public bool HasSelectedInputReports => SelectedInputReportsCount > 0;
-
-    public int SelectedAggregateReportsCount => FilteredReports.Count(r => r.IsSelected && r.IsAggregateCategory);
-    public bool HasSelectedAggregateReports => SelectedAggregateReportsCount > 0;
-
-    public int SelectedSubmitReportsCount => FilteredReports.Count(r => r.IsSelected && r.IsSubmitCategory && (r.StateId == 2 || r.Status == "2" || r.Status == "2.0" || r.DisplayStatusName.Contains("trình")));
-    public bool HasSelectedSubmitReports => SelectedSubmitReportsCount > 0;
-
-    public int SelectedApprovalReportsCount => FilteredReports.Count(r => r.IsSelected && r.CanApprovalApprove);
-    public bool HasSelectedApprovalReports => SelectedApprovalReportsCount > 0;
-
-    public int SelectedCorrectionReportsCount => FilteredReports.Count(r => r.IsSelected && r.IsApprovalCategory && r.CorrectionReq > 0);
-    public bool HasSelectedCorrectionReports => SelectedCorrectionReportsCount > 0;
-
-    private bool _isUpdatingAllSelected = false;
-    public bool? IsAllSelected
-    {
-        get
-        {
-            if (FilteredReports.Count == 0) return false;
-            var selectedCount = FilteredReports.Count(r => r.IsSelected);
-            if (selectedCount == 0) return false;
-            if (selectedCount == FilteredReports.Count) return true;
-            return null;
-        }
-        set
-        {
-            if (_isUpdatingAllSelected) return;
-            _isUpdatingAllSelected = true;
-            bool isChecked = value == true;
-            foreach (var r in FilteredReports)
-            {
-                r.IsSelected = isChecked;
-            }
-            _isUpdatingAllSelected = false;
-            NotifySelectionChanged();
-        }
-    }
-
-    public void NotifySelectionChanged()
-    {
-        OnPropertyChanged(nameof(SelectedInputReportsCount));
-        OnPropertyChanged(nameof(HasSelectedInputReports));
-        OnPropertyChanged(nameof(SelectedAggregateReportsCount));
-        OnPropertyChanged(nameof(HasSelectedAggregateReports));
-        OnPropertyChanged(nameof(SelectedSubmitReportsCount));
-        OnPropertyChanged(nameof(HasSelectedSubmitReports));
-        OnPropertyChanged(nameof(SelectedApprovalReportsCount));
-        OnPropertyChanged(nameof(HasSelectedApprovalReports));
-        OnPropertyChanged(nameof(SelectedCorrectionReportsCount));
-        OnPropertyChanged(nameof(HasSelectedCorrectionReports));
-        OnPropertyChanged(nameof(CanShowBatchCorrectionButton));
-        OnPropertyChanged(nameof(IsAllSelected));
-    }
-
-    private void OnReportItemPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(ReportItem.IsSelected))
-        {
-            NotifySelectionChanged();
-        }
-    }
-
-    public int SendSelectedReports()
-    {
-        var selected = FilteredReports.Where(r => r.IsSelected && r.IsSubmitCategory).ToList();
-        if (selected.Count == 0) return 0;
-
-        foreach (var r in selected)
-        {
-            r.StateId = 3;
-            r.Status = "3";
-            r.StatusName = "Báo cáo đã được gửi";
-            r.IsSelected = false;
-        }
-
-        StatusMessage = $"Đã duyệt và gửi thành công {selected.Count} báo cáo lên cấp trên!";
-        ApplyFilter();
-        return selected.Count;
-    }
-
-    public int ApproveSelectedReports()
-    {
-        var selected = FilteredReports.Where(r => r.IsSelected && r.IsApprovalCategory).ToList();
-        if (selected.Count == 0) return 0;
-
-        foreach (var r in selected)
-        {
-            r.StateId = 4;
-            r.Status = "4";
-            r.StatusName = "Báo cáo đã được duyệt";
-            r.IsSelected = false;
-        }
-
-        StatusMessage = $"Đã phê duyệt thành công {selected.Count} báo cáo!";
-        ApplyFilter();
-        return selected.Count;
-    }
 
     /// <summary>
     /// Xóa một báo cáo khỏi danh sách dữ liệu (ví dụ: báo cáo đã duyệt đính chính được trả lại cho đơn vị)
@@ -601,7 +456,36 @@ public class MainViewModel : ViewModelBase
     /// </summary>
     public void RemoveReportFromCurrentList(ReportItem report)
     {
-        FilteredReports.Remove(report);
+        ReportList.FilteredReports.Remove(report);
+        if (report.ParentGroup != null)
+        {
+            report.ParentGroup.GroupChildren.Remove(report);
+            if (report.ParentGroup.GroupChildren.Count == 0)
+            {
+                ReportList.FilteredReports.Remove(report.ParentGroup);
+            }
+            else if (report.ParentGroup.GroupChildren.Count == 1)
+            {
+                // Chỉ còn 1 chu kỳ duy nhất -> không còn hiển thị cha nữa
+                ApplyFilter();
+                return;
+            }
+            else
+            {
+                // Cập nhật lại số lượng và summary trạng thái của dòng cha
+                var statusGroups = report.ParentGroup.GroupChildren
+                    .GroupBy(c => c.DisplayStatusName)
+                    .OrderBy(g => ReportListBuilder.GetStatusPriority(g.Key));
+
+                var summaries = new List<StatusCountSummary>();
+                foreach (var sg in statusGroups)
+                {
+                    summaries.Add(StatusCountSummary.Create(sg.First(), sg.Count()));
+                }
+                report.ParentGroup.StatusSummaries = summaries;
+                report.ParentGroup.NotifyGroupSummaryChanged();
+            }
+        }
         NotifyCountersChanged();
         OnPropertyChanged(nameof(FilteredCount));
     }
@@ -614,10 +498,10 @@ public class MainViewModel : ViewModelBase
         if (Session == null || !Session.IsAuthenticated)
             return (0, 0, new List<string> { "Chưa xác thực phiên đăng nhập" });
 
-        var selected = FilteredReports.Where(r => r.IsSelected && (r.IsAggregateCategory || r.IsInputCategory)).ToList();
+        var selected = ReportList.FilteredReports.Where(r => !r.IsGroupHeader && r.IsSelected && (r.IsAggregateCategory || r.IsInputCategory)).ToList();
         var targetReports = selected.Count > 0
             ? selected
-            : FilteredReports.Where(r => r.IsAggregateCategory || r.IsInputCategory).ToList();
+            : ReportList.FilteredReports.Where(r => !r.IsGroupHeader && (r.IsAggregateCategory || r.IsInputCategory)).ToList();
 
         if (targetReports.Count == 0)
             return (0, 0, new List<string> { "Không tìm thấy báo cáo nào phù hợp để tổng hợp" });
@@ -635,7 +519,9 @@ public class MainViewModel : ViewModelBase
                 BatchProgressText = $"Đang tổng hợp {p.Current}/{p.Total}: {p.ReportName} {(p.Success ? "✓" : "❌")}";
             });
 
-            var result = await _reportService.BatchAggregateReportsAsync(Session, targetReports, ThreadCount, progress, onlyApproved: onlyApproved);
+            var successfulReports = new List<ReportItem>();
+            var result = await _reportAggregationService.BatchAggregateReportsAsync(Session, targetReports, ThreadCount, progress, onlyApproved: onlyApproved, successfulReports: successfulReports);
+            _ = NotificationCenter.MarkNotificationsAsReadForReportsAsync(successfulReports);
             BatchProgressText = $"Hoàn tất ({modeName}): Thành công {result.SuccessCount}/{targetReports.Count}, Thất bại {result.FailCount}";
 
             // Refresh report list
@@ -648,10 +534,14 @@ public class MainViewModel : ViewModelBase
         }
     }
 
-    public MainViewModel()
+    public MainViewModel() : this(new NotificationService()) { }
+
+    internal MainViewModel(NotificationService notifications)
     {
+        ReportList = new ReportListViewModel(ApplyFilter);
         _authService = new AuthService();
-        _reportService = new ReportService();
+        NotificationCenter = new NotificationCenterViewModel(notifications, () => Session);
+        NotificationCenter.Changed += OnNotificationsChanged;
 
         LoginVM = new LoginViewModel(_authService);
         LoginVM.LoginSuccess += OnLoginSuccess;
@@ -696,10 +586,16 @@ public class MainViewModel : ViewModelBase
         }
         else if (SelectedNavIndex == 2)
         {
-            // Tab 3: Trạng thái báo cáo đã gửi (Chỉ có Đã gửi và Đã duyệt)
+            // Tab 3: Trạng thái báo cáo đã gửi (Đã gửi, Đã duyệt và Báo cáo đã hết hạn)
             StatusFilters.Add("Tất cả trạng thái");
             StatusFilters.Add("Báo cáo đã được gửi");
             StatusFilters.Add("Báo cáo đã được duyệt");
+            SelectedStatusFilter = "Tất cả trạng thái";
+        }
+        else if (SelectedNavIndex == 5)
+        {
+            StatusFilters.Add("Tất cả trạng thái");
+            StatusFilters.Add("Báo cáo đã hết hạn");
             SelectedStatusFilter = "Tất cả trạng thái";
         }
         else if (SelectedNavIndex == 3)
@@ -748,91 +644,230 @@ public class MainViewModel : ViewModelBase
     private async void OnLoginSuccess(AuthSession session)
     {
         Session = session;
+        SetExpiredCount(0);
+        _ = RefreshExpiredCountAsync();
+        NotificationCenter.ReportSnapshotLoader = async (currentSession, category) =>
+        {
+            var allowed = category switch
+            {
+                0 => currentSession.IsInputTabAllowed, 1 => currentSession.IsSubmitTabAllowed,
+                2 => currentSession.IsTrackingTabAllowed, 3 => currentSession.IsApprovalTabAllowed,
+                4 => currentSession.IsAggregateTabAllowed, _ => false
+            };
+            if (!allowed) return (new List<ReportItem>(), "Không có quyền xem mục này");
+            return await _reportCatalogService.GetReportsForTabAsync(currentSession, category, includeApproved: true);
+        };
         IsLoggedIn = true;
-        await LoadReportsAsync();
+
+        ReportList.ExpandedGroups.Clear();
+        ReportList.CollapsedGroups.Clear();
+        _allReports.Clear();
+        ReportList.Clear();
+
+        // Cập nhật hiển thị các mục (Tab) theo phân quyền
+        OnPropertyChanged(nameof(IsInputTabVisible));
+        OnPropertyChanged(nameof(IsSubmitTabVisible));
+        OnPropertyChanged(nameof(IsTrackingTabVisible));
+        OnPropertyChanged(nameof(IsApprovalTabVisible));
+        OnPropertyChanged(nameof(IsAggregateTabVisible));
+
+        // Phân hệ mặc định khi mới đăng nhập:
+        // - Tài khoản nhập số liệu: Mặc định bật tab Nhập báo cáo số liệu (0)
+        // - Tài khoản gửi báo cáo: Mặc định bật tab Gửi báo cáo (1)
+        // - Tài khoản tổng hợp: Mặc định bật tab Tổng hợp (4)
+        // - Tài khoản Admin: Mặc định bật tab Nhập báo cáo số liệu (0)
+        if (session.Role == UserRole.InputOnly)
+        {
+            SelectedNavIndex = 0;
+        }
+        else if (session.Role == UserRole.SubmitOnly)
+        {
+            SelectedNavIndex = 1;
+        }
+        else if (session.Role == UserRole.Aggregate)
+        {
+            SelectedNavIndex = 4;
+        }
+        else if (session.Role == UserRole.Admin)
+        {
+            SelectedNavIndex = 0;
+        }
+        else
+        {
+            SelectedNavIndex = session.IsInputTabAllowed ? 0 : (session.IsSubmitTabAllowed ? 1 : 4);
+        }
+
+        // Dọn thông báo một lần cho phiên đăng nhập, song song với tải báo cáo.
+        var notificationStartup = NotificationCenter.InitializeForLoginAsync();
+        // Tải danh sách báo cáo cho mục được chọn từ API
+        await LoadTabReportsAsync(SelectedNavIndex);
+
+        // Tải danh sách thông báo để hiển thị badge số lượng thông báo cho 5 mục và các dòng
+        await notificationStartup;
     }
 
-    public async Task LoadReportsAsync()
+    public async Task LoadTabReportsAsync(int tabIndex, CancellationToken cancellationToken = default)
     {
         if (Session == null || !Session.IsAuthenticated) return;
 
-        IsLoadingReports = true;
-        StatusMessage = "Đang tải danh sách báo cáo từ hệ thống IOC...";
+        // Lưu snapshot các thông báo chưa đọc của mục 2 trước khi chuyển sang đã đọc
+        if (tabIndex == 2)
+        {
+            var currentUnreadTracking = NotificationCenter.Notifications
+                .Where(n => n.IsUnread && n.GetTargetCategoryIndex(Session) == 2)
+                .ToList();
+            if (currentUnreadTracking.Count > 0)
+            {
+                _trackingNewNotifsSnapshot.Clear();
+                _trackingNewNotifsSnapshot.AddRange(currentUnreadTracking);
+            }
+        }
+        else
+        {
+            _trackingNewNotifsSnapshot.Clear();
+        }
 
-        var (reports, error) = await _reportService.GetAssignedReportsAsync(Session);
+        IsLoadingReports = true;
+        SetReportSessionExpired(false);
+        StatusMessage = $"Đang tải danh sách cho {Navigation.CurrentTabTitle}...";
+
+        bool includeApproved = tabIndex == 3 && SelectedStatusFilter == "Báo cáo đã được duyệt";
+        var (reports, error) = await _reportCatalogService.GetReportsForTabAsync(Session, tabIndex, includeApproved);
+
+        // Nếu người dùng đã chuyển sang tab khác trong khi request đang chạy -> Hủy cập nhật UI của tab cũ
+        if (cancellationToken.IsCancellationRequested || tabIndex != SelectedNavIndex)
+        {
+            return;
+        }
 
         IsLoadingReports = false;
 
         if (string.IsNullOrEmpty(error))
         {
-            _hasLoadedApprovalApprovedReports = false;
+            if (tabIndex is 2 or 5)
+            {
+                SetExpiredCount(reports.Count(r => r.IsExpiredReport));
+                reports = reports.Where(r => tabIndex == 5 ? r.IsExpiredReport : !r.IsExpiredReport).ToList();
+            }
             _allReports = reports;
-            StatusMessage = $"Đã tải thành công {reports.Count} báo cáo.";
+            StatusMessage = $"Đã tải thành công {reports.Count} báo cáo cho {Navigation.CurrentTabTitle}.";
 
             UpdateAvailableReportNames();
             UpdateAvailableOrgNames();
             ApplyFilter();
+            _ = NotificationCenter.RefreshNotificationCountAsync();
+            NotifyCountersChanged();
+
+            // Nếu người dùng vào mục "Trạng thái báo cáo đã gửi" (tabIndex == 2), sau khi load danh sách xong và đánh dấu Mới, tự động chuyển thông báo tương ứng sang đã đọc
+            if (tabIndex == 2)
+            {
+                _ = MarkTrackingNotificationsAsReadAsync();
+            }
         }
         else
         {
-            _allReports.Clear();
-            FilteredReports.Clear();
+            StatusMessage = $"Lỗi tải {Navigation.CurrentTabTitle}: {error}";
+            SetReportSessionExpired(error == IocResponse.SessionExpiredMessage);
+            _allReports = new List<ReportItem>();
+            ReportList.Clear();
+            _lastFilteredActualReportsCount = 0;
             AvailableReportNames.Clear();
-            StatusMessage = $"Lỗi: {error}";
             NotifyCountersChanged();
+            ReportList.NotifySelectionChanged();
         }
     }
 
     /// <summary>
-    /// Làm mới dữ liệu chỉ riêng cho mục (Tab) hiện tại
-    /// Tiết kiệm tài nguyên và phản hồi nhanh chóng
+    /// Chuyển tất cả thông báo thuộc mục "Trạng thái báo cáo đã gửi" (mục 3) sang đã đọc khi người dùng nhấn vào tab
+    /// </summary>
+    public async Task MarkTrackingNotificationsAsReadAsync()
+    {
+        if (Session == null || !Session.IsAuthenticated) return;
+        var notificationSession = Session;
+        try
+        {
+            var trackingNotifs = NotificationCenter.Notifications
+                .Where(n => n.IsUnread && n.GetTargetCategoryIndex(Session) == 2)
+                .Select(n => n.MsgIdString)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct()
+                .ToList();
+
+            if (_trackingNewNotifsSnapshot.Count > 0)
+            {
+                var snapIds = _trackingNewNotifsSnapshot
+                    .Select(n => n.MsgIdString)
+                    .Where(id => !string.IsNullOrWhiteSpace(id));
+                trackingNotifs = trackingNotifs.Concat(snapIds).Distinct().ToList();
+            }
+
+            if (trackingNotifs.Count > 0)
+            {
+                await NotificationCenter.MarkReadAsync(trackingNotifs);
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Chuyển các thông báo liên quan đến danh sách báo cáo sang ĐÃ ĐỌC khi người dùng thực hiện thao tác (đơn lẻ hoặc hàng loạt)
+    /// </summary>
+
+    public async Task LoadReportsAsync()
+    {
+        await RefreshCurrentTabAsync();
+    }
+
+    /// <summary>
+    /// Làm mới dữ liệu cho mục (Tab) hiện tại và đồng bộ lại danh sách thông báo
+    /// (Bảo toàn 100% trạng thái mở rộng hoặc thu gọn của các báo cáo)
     /// </summary>
     public async Task RefreshCurrentTabAsync()
     {
         if (Session == null || !Session.IsAuthenticated) return;
 
-        IsLoadingReports = true;
-        StatusMessage = $"Đang làm mới dữ liệu cho {CurrentTabTitle}...";
-
-        bool includeApproved = SelectedNavIndex == 3 && SelectedStatusFilter == "Báo cáo đã được duyệt";
-        var (reports, error) = await _reportService.GetReportsForTabAsync(Session, SelectedNavIndex, includeApproved);
-
-        IsLoadingReports = false;
-
-        if (string.IsNullOrEmpty(error))
+        // Lưu lại trạng thái mở rộng/thu gọn của tất cả các nhóm hiện tại trước khi làm mới
+        foreach (var gh in ReportList.FilteredReports.Where(r => r.IsGroupHeader && !string.IsNullOrEmpty(r.ObjName)))
         {
-            // Xóa các báo cáo cũ thuộc Tab hiện tại khỏi danh sách tổng
-            _allReports.RemoveAll(r =>
+            if (gh.IsExpanded)
             {
-                return SelectedNavIndex switch
-                {
-                    0 => r.IsInputCategory,
-                    1 => r.IsSubmitCategory,
-                    2 => r.IsTrackingCategory,
-                    3 => r.IsApprovalCategory,
-                    4 => r.IsAggregateCategory,
-                    _ => false
-                };
-            });
-
-            // Nạp danh sách mới vào
-            _allReports.AddRange(reports);
-
-            if (SelectedNavIndex == 3 && includeApproved)
-            {
-                _hasLoadedApprovalApprovedReports = true;
+                ReportList.ExpandedGroups.Add(gh.ObjName);
+                ReportList.CollapsedGroups.Remove(gh.ObjName);
             }
-
-            StatusMessage = $"Đã làm mới thành công {reports.Count} báo cáo cho {CurrentTabTitle}.";
-
-            UpdateAvailableReportNames();
-            UpdateAvailableOrgNames();
-            ApplyFilter();
-            NotifyCountersChanged();
+            else
+            {
+                ReportList.CollapsedGroups.Add(gh.ObjName);
+                ReportList.ExpandedGroups.Remove(gh.ObjName);
+            }
         }
-        else
+
+        _trackingNewNotifsSnapshot.Clear();
+        await LoadTabReportsAsync(SelectedNavIndex);
+        if (SelectedNavIndex is not (2 or 5)) _ = RefreshExpiredCountAsync();
+        _ = NotificationCenter.LoadNotificationsListAsync(forceReload: true);
+    }
+
+    public async Task SwitchTabAndReloadAsync(int tabIndex)
+    {
+        ReportList.ExpandedGroups.Clear();
+        ReportList.CollapsedGroups.Clear();
+        // 1. Hủy bất kỳ request tải dữ liệu tab cũ nào đang chạy dở
+        _tabCts?.Cancel();
+        _tabCts?.Dispose();
+        _tabCts = new CancellationTokenSource();
+        var token = _tabCts.Token;
+
+        try
         {
-            StatusMessage = $"Lỗi làm mới dữ liệu: {error}";
+            await LoadTabReportsAsync(tabIndex, token);
+            if (!token.IsCancellationRequested && tabIndex == SelectedNavIndex)
+            {
+                _ = NotificationCenter.LoadNotificationsListAsync(forceReload: false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Bỏ qua khi request bị hủy do người dùng chuyển tab nhanh
         }
     }
 
@@ -866,7 +901,7 @@ public class MainViewModel : ViewModelBase
         var query = _allReports.AsEnumerable();
         if (SelectedNavIndex == 0) query = query.Where(r => r.IsInputCategory);
         else if (SelectedNavIndex == 1) query = query.Where(r => r.IsSubmitCategory);
-        else if (SelectedNavIndex == 2) query = query.Where(r => r.IsTrackingCategory);
+        else if (SelectedNavIndex is 2 or 5) query = query.Where(r => r.IsTrackingCategory);
         else if (SelectedNavIndex == 3) query = query.Where(r => r.IsApprovalCategory);
         else query = query.Where(r => r.IsAggregateCategory);
 
@@ -910,31 +945,43 @@ public class MainViewModel : ViewModelBase
 
     public void SelectInputTab()
     {
+        if (SelectedNavIndex == 0 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 0;
+        _ = SwitchTabAndReloadAsync(0);
     }
 
     public void SelectSubmitTab()
     {
+        if (SelectedNavIndex == 1 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 1;
+        _ = SwitchTabAndReloadAsync(1);
     }
 
     public void SelectTrackingTab()
     {
+        if (SelectedNavIndex == 2 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 2;
+        _ = SwitchTabAndReloadAsync(2);
     }
 
     public void SelectApprovalTab()
     {
+        if (SelectedNavIndex == 3 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 3;
+        _ = SwitchTabAndReloadAsync(3);
     }
 
     public void SelectAggregateTab()
     {
+        if (SelectedNavIndex == 4 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 4;
+        _ = SwitchTabAndReloadAsync(4);
     }
 
     public void ResetFilters()
     {
+        ReportList.ExpandedGroups.Clear();
+        ReportList.CollapsedGroups.Clear();
         _searchKeyword = string.Empty;
         _selectedReportFilter = "Tất cả biểu mẫu báo cáo";
         _selectedOrgFilter = "Tất cả đơn vị báo cáo";
@@ -959,117 +1006,13 @@ public class MainViewModel : ViewModelBase
 
     public void ApplyFilter()
     {
-        var query = _allReports.AsEnumerable();
-
-        // 1. Phân loại theo Menu bên trái (Nhập báo cáo số liệu, Gửi báo cáo, Trạng thái báo cáo đã gửi, Duyệt báo cáo, Tổng hợp báo cáo)
-        if (SelectedNavIndex == 0)
-        {
-            query = query.Where(r => r.IsInputCategory);
-        }
-        else if (SelectedNavIndex == 1)
-        {
-            query = query.Where(r => r.IsSubmitCategory);
-        }
-        else if (SelectedNavIndex == 2)
-        {
-            // Trạng thái báo cáo đã gửi: Chỉ hiện báo cáo đã gửi và báo cáo đã duyệt
-            query = query.Where(r => r.IsTrackingCategory && (r.StateId == 3 || r.StateId == 4 || r.Status == "3" || r.Status == "4" || r.DisplayStatusName.Contains("đã gửi") || r.DisplayStatusName.Contains("đã duyệt")));
-        }
-        else if (SelectedNavIndex == 3)
-        {
-            query = query.Where(r => r.IsApprovalCategory);
-        }
-        else
-        {
-            query = query.Where(r => r.IsAggregateCategory);
-        }
-
-        // 2. Lọc theo Biểu mẫu báo cáo được chọn (SelectedReportFilter)
-        if (!string.IsNullOrWhiteSpace(SelectedReportFilter) &&
-            SelectedReportFilter != "Tất cả biểu mẫu báo cáo" &&
-            SelectedReportFilter != "Tất cả báo cáo")
-        {
-            query = query.Where(r => r.ObjName == SelectedReportFilter || (r.ObjName?.Contains(SelectedReportFilter) ?? false));
-        }
-
-        // 2.1. Lọc theo Đơn vị báo cáo (SelectedOrgFilter)
-        if (!string.IsNullOrWhiteSpace(SelectedOrgFilter) &&
-            SelectedOrgFilter != "Tất cả đơn vị báo cáo" &&
-            SelectedOrgFilter != "Tất cả đơn vị")
-        {
-            query = query.Where(r => 
-                (!string.IsNullOrWhiteSpace(r.ReportOrgName) && r.ReportOrgName == SelectedOrgFilter) ||
-                (!string.IsNullOrWhiteSpace(r.OrgName) && r.OrgName == SelectedOrgFilter));
-        }
-
-        // 3. Lọc theo Từ khóa tìm kiếm nếu có gõ vào ô search (SearchKeyword)
-        if (!string.IsNullOrWhiteSpace(SearchKeyword))
-        {
-            var term = SearchKeyword.Trim().ToLower();
-            query = query.Where(r =>
-                (r.ObjName?.ToLower().Contains(term) ?? false) ||
-                (r.OrgName?.ToLower().Contains(term) ?? false) ||
-                (r.TimeName?.ToLower().Contains(term) ?? false) ||
-                (r.ObjId?.ToLower().Contains(term) ?? false) ||
-                (r.InputGrantId?.ToLower().Contains(term) ?? false) ||
-                (r.DisplayStatusName?.ToLower().Contains(term) ?? false) ||
-                (r.Note?.ToLower().Contains(term) ?? false)
-            );
-        }
-
-        // 4. Lọc theo Chu kỳ (Period Filter ComboBox)
-        if (!string.IsNullOrWhiteSpace(SelectedPeriodFilter) && SelectedPeriodFilter != "Tất cả kỳ")
-        {
-            var pTerm = SelectedPeriodFilter.ToLower();
-            query = query.Where(r => (r.PeriodTypeName?.ToLower().Contains(pTerm) ?? false) ||
-                                     (r.TimeName?.ToLower().Contains(pTerm) ?? false) ||
-                                     (r.ObjName?.ToLower().Contains(pTerm) ?? false));
-        }
-
-        // 5. Lọc theo Trạng thái (Status Filter ComboBox)
-        if (!string.IsNullOrWhiteSpace(SelectedStatusFilter) && SelectedStatusFilter != "Tất cả trạng thái")
-        {
-            var sTerm = SelectedStatusFilter.ToLower();
-            if (sTerm.Contains("nhập"))
-                query = query.Where(r => r.DisplayStatusName.ToLower().Contains("nhập") || r.Status == "1" || r.Status == "7");
-            else if (sTerm.Contains("giao"))
-                query = query.Where(r => r.DisplayStatusName.ToLower().Contains("giao") || r.Status == "1");
-            else if (sTerm.Contains("từ chối") || sTerm.Contains("trả lại"))
-                query = query.Where(r => r.DisplayStatusName.ToLower().Contains("từ chối") ||
-                                         r.DisplayStatusName.ToLower().Contains("trả lại") ||
-                                         r.Status == "5" || r.Status == "8" || r.Status == "9");
-            else if (sTerm == "báo cáo đã gửi & yêu cầu đính chính")
-                query = query.Where(r => (r.StateId == 3 || r.Status == "3" || r.DisplayStatusName.ToLower().Contains("đã gửi")) ||
-                                         (r.CorrectionReq > 0));
-            else if (sTerm.Contains("đính chính") || sTerm.Contains("dinh chinh"))
-                query = query.Where(r => r.CorrectionReq > 0);
-            else if (sTerm.Contains("trình"))
-                query = query.Where(r => r.DisplayStatusName.ToLower().Contains("trình") || r.Status == "2");
-            else if (sTerm.Contains("gửi") || sTerm.Contains("gui"))
-                query = query.Where(r => r.StateId == 3 || r.Status == "3" || r.DisplayStatusName.ToLower().Contains("đã gửi"));
-            else if (sTerm.Contains("duyệt") || sTerm.Contains("duyet") || sTerm.Contains("phê duyệt"))
-                query = query.Where(r => r.StateId == 4 || r.Status == "4" || r.DisplayStatusName.ToLower().Contains("đã duyệt"));
-            else
-                query = query.Where(r => r.DisplayStatusName.ToLower().Contains(sTerm));
-        }
-
-        var sortedQuery = query
-            .OrderBy(r => r.ObjName)
-            .ThenBy(r => r.PeriodSortKey)
-            .ThenBy(r => r.ReportOrgName)
-            .ThenBy(r => r.TargetOrgId);
-
-        FilteredReports.Clear();
-        var stt = 1;
-        foreach (var r in sortedQuery)
-        {
-            r.Stt = stt++;
-            r.PropertyChanged += OnReportItemPropertyChanged;
-            FilteredReports.Add(r);
-        }
-
+        var filter = new ReportListFilter(SelectedNavIndex, SelectedReportFilter, SelectedOrgFilter,
+            SelectedPeriodFilter, SelectedStatusFilter, SearchKeyword);
+        var result = ReportListBuilder.Build(_allReports, filter, NotificationCenter.Notifications, Session,
+            _trackingNewNotifsSnapshot, ReportList.ExpandedGroups, ReportList.CollapsedGroups);
+        _lastFilteredActualReportsCount = result.ActualCount;
+        ReportList.ReplaceRows(result.Rows);
         NotifyCountersChanged();
-        NotifySelectionChanged();
     }
 
     public void NotifyCountersChanged()
@@ -1081,21 +1024,41 @@ public class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(TrackingReportsCount));
         OnPropertyChanged(nameof(ApprovalReportsCount));
         OnPropertyChanged(nameof(AggregateReportsCount));
+        OnPropertyChanged(nameof(InputTabBadgeText));
+        OnPropertyChanged(nameof(HasInputTabBadge));
+        OnPropertyChanged(nameof(SubmitTabBadgeText));
+        OnPropertyChanged(nameof(HasSubmitTabBadge));
+        OnPropertyChanged(nameof(TrackingTabBadgeText));
+        OnPropertyChanged(nameof(HasTrackingTabBadge));
+        OnPropertyChanged(nameof(ApprovalTabBadgeText));
+        OnPropertyChanged(nameof(HasApprovalTabBadge));
+        OnPropertyChanged(nameof(AggregateTabBadgeText));
+        OnPropertyChanged(nameof(HasAggregateTabBadge));
         OnPropertyChanged(nameof(CurrentTabTotalCount));
         OnPropertyChanged(nameof(IsEmptyStateVisible));
     }
 
     public void Logout()
     {
+        NotificationCenter.Reset();
+        SetReportSessionExpired(false);
         var currentUsername = Session?.Username ?? LoginVM.Username;
         Session = null;
+        SetExpiredCount(0);
         IsLoggedIn = false;
+        ReportList.ExpandedGroups.Clear();
+        ReportList.CollapsedGroups.Clear();
         _allReports.Clear();
-        FilteredReports.Clear();
+        ReportList.Clear();
         AvailableReportNames.Clear();
+        ReportList.NotifySelectionChanged();
         StatusMessage = string.Empty;
         LoginVM.StatusMessage = string.Empty;
         LoginVM.HasError = false;
+
+        _tabCts?.Cancel();
+        _tabCts?.Dispose();
+        _tabCts = null;
 
         // Tải lại danh sách tài khoản và tự động điền sẵn mật khẩu cho tài khoản hiện tại
         _ = LoginVM.ReloadSavedAccountsAsync(currentUsername);
@@ -1103,4 +1066,6 @@ public class MainViewModel : ViewModelBase
         // Check for updates when returning to the login screen
         _ = CheckForAppUpdatesAsync();
     }
+
 }
+

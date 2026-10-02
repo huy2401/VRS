@@ -1,0 +1,27 @@
+{
+  "version": "1.1.1",
+  "title": "Có gì mới trong phiên bản 1.1.1",
+  "summary": "Bản cập nhật tập trung vào việc hỗ trợ nhập liệu linh hoạt như Excel, cho phép nhiều người điền cùng lúc mà không làm mất dữ liệu và nâng cấp trải nghiệm người dùng.",
+  "features": [
+    {
+      "icon": "🔔",
+      "title": "Trung tâm thông báo",
+      "description": "Xem thông báo chưa đọc, đã đọc, đồng bộ từ máy chủ và theo dõi huy hiệu thông báo ngay trên thanh tiêu đề."
+    },
+    {
+      "icon": "📁",
+      "title": "Nhóm các kỳ báo cáo theo biểu mẫu",
+      "description": "Danh sách báo cáo được nhóm theo biểu mẫu, hỗ trợ mở rộng hoặc thu gọn và hiển thị số lượng trạng thái trực quan."
+    },
+    {
+      "icon": "📋",
+      "title": "Hỗ trợ copy & paste như Excel",
+      "description": "Sao chép và dán nhanh một ô hoặc một vùng ô trực tiếp từ Excel (Ctrl+C, Ctrl+V), xóa dữ liệu bằng Delete và hoàn tác (Undo) tức thì."
+    },
+    {
+      "icon": "👥",
+      "title": "Nhiều người điền cùng lúc không mất dữ liệu",
+      "description": "Cơ chế hòa trộn dữ liệu thông minh khi lưu cho phép nhiều người có thể cùng điền trên một biểu mẫu mà không làm ghi đè hay mất dữ liệu của nhau."
+    }
+  ]
+}

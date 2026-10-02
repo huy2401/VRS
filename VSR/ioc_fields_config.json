@@ -167,6 +167,10 @@
       "name": "Lưu dữ liệu báo cáo lên máy chủ",
       "description": "Gửi toàn bộ mảng JSON số liệu chỉ tiêu đã chỉnh sửa hoặc tổng hợp lên máy chủ IOC"
     },
+    "FNC003_P09": {
+      "name": "Xóa chỉ tiêu khỏi biểu mẫu",
+      "description": "Xóa một chỉ tiêu / dòng nhiệm vụ khỏi cơ sở dữ liệu hệ thống IOC (TenantId$OrgId$ObjId$TimeId$IndId)"
+    },
     "FNC006_S200": {
       "name": "Kiểm tra tiến độ đơn vị gửi báo cáo",
       "description": "Lấy danh sách các cơ quan/đơn vị cấp dưới được phân công nộp báo cáo và trạng thái nộp"

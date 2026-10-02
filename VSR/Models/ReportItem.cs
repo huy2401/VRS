@@ -1,15 +1,107 @@
+using Avalonia.Media;
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
 using VSR.ViewModels;
 
 namespace VSR.Models;
 
 public enum ReportCategoryType
 {
-    Input = 0,     // Mục 1: Nhập báo cáo số liệu
-    Submit = 1,    // Mục 2: Gửi báo cáo
-    Tracking = 2,  // Mục 3: Theo dõi trạng thái báo cáo
-    Approval = 3,  // Mục 4: Duyệt báo cáo
-    Aggregate = 4  // Mục 5: Tổng hợp báo cáo
+    Input,      // Muc 1: Nhap bao cao so lieu
+    Submit,     // Muc 2: Gui bao cao
+    Tracking,   // Muc 3: Trang thai bao cao da gui
+    Approval,   // Muc 4: Duyet bao cao
+    Aggregate   // Muc 5: Tong hop bao cao
+}
+
+public class StatusCountSummary
+{
+    public string StatusName { get; set; } = string.Empty;
+    public int Count { get; set; }
+    public string DisplayText => $"{StatusName}: {Count}";
+
+    public string BackgroundColor { get; set; } = "#EEF2FF";
+    public string ForegroundColor { get; set; } = "#4338CA";
+    public string BorderColor { get; set; } = "#C7D2FE";
+
+    public IBrush BackgroundBrush => Brush.Parse(BackgroundColor);
+    public IBrush ForegroundBrush => Brush.Parse(ForegroundColor);
+    public IBrush BorderBrush => Brush.Parse(BorderColor);
+
+    public static StatusCountSummary Create(string statusName, int count, string? bg = null, string? fg = null, string? border = null)
+    {
+        var s = new StatusCountSummary
+        {
+            StatusName = statusName ?? "",
+            Count = count
+        };
+
+        if (!string.IsNullOrWhiteSpace(bg) && !string.IsNullOrWhiteSpace(fg))
+        {
+            s.BackgroundColor = bg;
+            s.ForegroundColor = fg;
+            s.BorderColor = border ?? bg;
+            return s;
+        }
+
+        var nameLower = (statusName ?? "").ToLowerInvariant();
+        if (nameLower.Contains("hết hạn") || nameLower.Contains("het han") ||
+            nameLower.Contains("từ chối") || nameLower.Contains("trả lại") || nameLower.Contains("nhập lại") || nameLower.Contains("đính chính") ||
+            nameLower.Contains("tu choi") || nameLower.Contains("tra lai") || nameLower.Contains("dinh chinh"))
+        {
+            s.BackgroundColor = "#FEE2E2";
+            s.ForegroundColor = "#DC2626";
+            s.BorderColor = "#FECACA";
+        }
+        else if (nameLower.Contains("đã duyệt") || nameLower.Contains("phê duyệt") || nameLower.Contains("da duyet") || nameLower.Contains("phe duyet"))
+        {
+            s.BackgroundColor = "#DCFCE7";
+            s.ForegroundColor = "#15803D";
+            s.BorderColor = "#86EFAC";
+        }
+        else if (nameLower.Contains("đã gửi") || nameLower.Contains("da gui"))
+        {
+            s.BackgroundColor = "#FEF3C7";
+            s.ForegroundColor = "#B45309";
+            s.BorderColor = "#FDE68A";
+        }
+        else if (nameLower.Contains("trình") || nameLower.Contains("trinh"))
+        {
+            s.BackgroundColor = "#EFF6FF";
+            s.ForegroundColor = "#1E40AF";
+            s.BorderColor = "#BFDBFE";
+        }
+        else if (nameLower.Contains("đã giao") || nameLower.Contains("da giao"))
+        {
+            s.BackgroundColor = "#E0F2FE";
+            s.ForegroundColor = "#0369A1";
+            s.BorderColor = "#BAE6FD";
+        }
+        else if (nameLower.Contains("nhập") || nameLower.Contains("nhap") || nameLower.Contains("tổng hợp") || nameLower.Contains("tong hop"))
+        {
+            s.BackgroundColor = "#EEF2FF";
+            s.ForegroundColor = "#4338CA";
+            s.BorderColor = "#C7D2FE";
+        }
+        else
+        {
+            s.BackgroundColor = "#F1F5F9";
+            s.ForegroundColor = "#475569";
+            s.BorderColor = "#CBD5E1";
+        }
+
+        return s;
+    }
+
+    public static StatusCountSummary Create(ReportItem sample, int count)
+    {
+        var bg = sample.StatusBadgeBackground;
+        var fg = sample.StatusBadgeForeground;
+        var border = sample.StatusBadgeBorder;
+        return Create(sample.DisplayStatusName, count, bg, fg, border);
+    }
 }
 
 public class ReportItem : ViewModelBase
@@ -22,12 +114,115 @@ public class ReportItem : ViewModelBase
         set => SetProperty(ref _isSelected, value);
     }
 
+    // Hierarchical / Grouping properties for Tree View (Giải pháp 1)
+    public bool IsGroupHeader { get; set; }
+    public bool IsChildRow { get; set; }
+    public bool IsStandaloneRow => !IsGroupHeader && !IsChildRow;
+
+    private bool _isExpanded;
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (SetProperty(ref _isExpanded, value))
+            {
+                OnPropertyChanged(nameof(GroupExpandIcon));
+                OnPropertyChanged(nameof(GroupFolderIcon));
+                OnPropertyChanged(nameof(GroupExpandHint));
+            }
+        }
+    }
+
+    public string GroupExpandIcon => IsExpanded ? "▼" : "▶";
+    public string GroupFolderIcon => IsExpanded ? "📂" : "📁";
+    public string GroupPeriodSummary => $"({ChildCount} kỳ)";
+    public string GroupExpandHint => IsExpanded ? "Thu gọn ▴" : $"Mở rộng ({ChildCount} kỳ) ▾";
+
+    public List<ReportItem> GroupChildren { get; set; } = new();
+    public int ChildCount => GroupChildren?.Count ?? 0;
+    public List<StatusCountSummary> StatusSummaries { get; set; } = new();
+    public ReportItem? ParentGroup { get; set; }
+
+    private int _newNotificationCount;
+    public int NewNotificationCount
+    {
+        get => _newNotificationCount;
+        set
+        {
+            if (SetProperty(ref _newNotificationCount, value))
+            {
+                OnPropertyChanged(nameof(HasNewNotification));
+                OnPropertyChanged(nameof(NewNotificationBadgeText));
+            }
+        }
+    }
+
+    public bool HasNewNotification => NewNotificationCount > 0;
+    public string NewNotificationBadgeText => IsTrackingCategory ? $"+{NewNotificationCount} đã duyệt" : $"+{NewNotificationCount} mới";
+
+    private bool _isChildNew;
+    public bool IsChildNew
+    {
+        get => _isChildNew;
+        set
+        {
+            if (SetProperty(ref _isChildNew, value))
+            {
+                OnPropertyChanged(nameof(ChildNewBadgeText));
+                OnPropertyChanged(nameof(ChildNewBadgeBackground));
+                OnPropertyChanged(nameof(ChildNewBadgeForeground));
+                OnPropertyChanged(nameof(ChildNewBadgeBorder));
+            }
+        }
+    }
+
+    public string ChildNewBadgeText => IsTrackingCategory ? "Đã duyệt" : "Mới";
+    public string ChildNewBadgeBackground => "#EF4444";
+    public string ChildNewBadgeForeground => "#FFFFFF";
+    public string ChildNewBadgeBorder => "#DC2626";
+
+    public void NotifyGroupSummaryChanged()
+    {
+        OnPropertyChanged(nameof(StatusSummaries));
+        OnPropertyChanged(nameof(ChildCount));
+        OnPropertyChanged(nameof(GroupPeriodSummary));
+        OnPropertyChanged(nameof(GroupExpandHint));
+        OnPropertyChanged(nameof(IsSelected));
+        OnPropertyChanged(nameof(NewNotificationCount));
+        OnPropertyChanged(nameof(HasNewNotification));
+        OnPropertyChanged(nameof(NewNotificationBadgeText));
+        OnPropertyChanged(nameof(IsChildNew));
+        OnPropertyChanged(nameof(ChildNewBadgeText));
+        OnPropertyChanged(nameof(ChildNewBadgeBackground));
+        OnPropertyChanged(nameof(ChildNewBadgeForeground));
+        OnPropertyChanged(nameof(ChildNewBadgeBorder));
+    }
+
     public int Stt { get; set; }
+    public string SttDisplay => IsChildRow ? "•" : (Stt > 0 ? Stt.ToString() : "");
+    public string SttFontWeight => "Normal";
+
     public string InputGrantId { get; set; } = string.Empty;
     public string ObjId { get; set; } = string.Empty;
-    public string ObjName { get; set; } = string.Empty;
+
+    private string _objName = string.Empty;
+    public string ObjName
+    {
+        get => _objName;
+        set => SetProperty(ref _objName, CleanReportName(value));
+    }
+
+    public static string CleanReportName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+        var cleaned = Regex.Replace(name.Trim(), @"[\s\u00A0\u1680\u2000-\u200B\u2028\u2029\u202F\u205F\u3000\uFEFF]+", " ");
+        return cleaned.Trim();
+    }
+
     public string TimeId { get; set; } = string.Empty;
     public string TimeName { get; set; } = string.Empty;
+    public string ChildDisplayName => !string.IsNullOrWhiteSpace(TimeName) ? TimeName.Trim() : (!string.IsNullOrWhiteSpace(ObjName) ? ObjName.Trim() : string.Empty);
     public string PeriodTypeName { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public string StatusName { get; set; } = string.Empty;
@@ -40,9 +235,6 @@ public class ReportItem : ViewModelBase
     public int? DecimalDigits { get; set; }
 
     private string _senderOrgName = string.Empty;
-    /// <summary>
-    /// Đơn vị giao báo cáo
-    /// </summary>
     public string SenderOrgName
     {
         get => !string.IsNullOrWhiteSpace(_senderOrgName) ? _senderOrgName : (!string.IsNullOrWhiteSpace(OrgName) ? OrgName : string.Empty);
@@ -50,59 +242,138 @@ public class ReportItem : ViewModelBase
     }
 
     private string _reportOrgName = string.Empty;
-    /// <summary>
-    /// Đơn vị báo cáo (ví dụ: Sở Y tế, Sở Tài Chính, Sở GD&ĐT...)
-    /// </summary>
     public string ReportOrgName
     {
         get => !string.IsNullOrWhiteSpace(_reportOrgName) ? _reportOrgName : (!string.IsNullOrWhiteSpace(OrgName) ? OrgName : string.Empty);
         set => _reportOrgName = value;
     }
 
-    /// <summary>
-    /// Mã ID của Đơn vị báo cáo (phục vụ lấy đúng danh sách chỉ tiêu phân quyền cho đơn vị đó)
-    /// </summary>
     public string TargetOrgId { get; set; } = string.Empty;
-
     public string UserName { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Lý do bị từ chối / Ghi chú từ cấp trên / Ý kiến trình lãnh đạo
-    /// </summary>
     public string Note { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Ý kiến của người nhập khi trình lãnh đạo
-    /// </summary>
     public string SubmitOpinion { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Trạng thái yêu cầu đính chính (CORRECTION_REQ: 0 = Chưa gửi, 1 = Đã gửi yêu cầu)
-    /// </summary>
     public int CorrectionReq { get; set; } = 0;
-
-    /// <summary>
-    /// Mã trạng thái số (STATE_ID)
-    /// </summary>
     public int StateId { get; set; } = 0;
-
-    /// <summary>
-    /// Phân loại danh mục báo cáo hiển thị
-    /// </summary>
     public ReportCategoryType Category { get; set; } = ReportCategoryType.Input;
-
-    /// <summary>
-    /// Tên trạng thái chuẩn hóa tiếng Việt hiển thị trên giao diện
-    /// </summary>
     public string DisplayStatusName => ResolveStatusName();
 
-    /// <summary>
-    /// Ngày hiển thị trên bảng:
-    /// - Tại mục Theo dõi trạng thái và Duyệt báo cáo: hiển thị "Ngày duyệt"
-    ///   + Nếu trạng thái là "Báo cáo đã gửi" (StateId == 3): để trống
-    ///   + Nếu trạng thái là "Báo cáo đã được duyệt" (StateId == 4): hiển thị ngày duyệt
-    /// - Tại các mục khác (Nhập báo cáo, Gửi báo cáo, Tổng hợp báo cáo): hiển thị Ngày kết thúc (EndDate)
-    /// </summary>
+    public bool IsExpired => IsExpiredAt(EndDate);
+
+    public static bool IsExpiredAt(string? endDate)
+    {
+            if (string.IsNullOrWhiteSpace(endDate)) return false;
+            var cleaned = endDate.Trim();
+            var parts = cleaned.Split(new[] { '/', '-', ' ', ':', '.' }, StringSplitOptions.RemoveEmptyEntries);
+
+            DateTime? endDt = null;
+            bool hasTime = false;
+
+            if (parts.Length >= 3 && parts[2].Length == 4 &&
+                int.TryParse(parts[0], out var d) &&
+                int.TryParse(parts[1], out var m) &&
+                int.TryParse(parts[2], out var y))
+            {
+                if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)
+                {
+                    var clampedDay = Math.Min(d, DateTime.DaysInMonth(y, m));
+                    if (parts.Length >= 5 && int.TryParse(parts[3], out var hour) && int.TryParse(parts[4], out var min))
+                    {
+                        var sec = (parts.Length >= 6 && int.TryParse(parts[5], out var s)) ? s : 0;
+                        endDt = new DateTime(y, m, clampedDay, Math.Clamp(hour, 0, 23), Math.Clamp(min, 0, 59), Math.Clamp(sec, 0, 59));
+                        hasTime = true;
+                    }
+                    else
+                    {
+                        endDt = new DateTime(y, m, clampedDay);
+                    }
+                }
+            }
+            else if (parts.Length >= 3 && parts[0].Length == 4 &&
+                     int.TryParse(parts[0], out var y2) &&
+                     int.TryParse(parts[1], out var m2) &&
+                     int.TryParse(parts[2], out var d2))
+            {
+                if (y2 >= 1900 && y2 <= 2100 && m2 >= 1 && m2 <= 12 && d2 >= 1 && d2 <= 31)
+                {
+                    var clampedDay = Math.Min(d2, DateTime.DaysInMonth(y2, m2));
+                    if (parts.Length >= 5 && int.TryParse(parts[3], out var hour) && int.TryParse(parts[4], out var min))
+                    {
+                        var sec = (parts.Length >= 6 && int.TryParse(parts[5], out var s)) ? s : 0;
+                        endDt = new DateTime(y2, m2, clampedDay, Math.Clamp(hour, 0, 23), Math.Clamp(min, 0, 59), Math.Clamp(sec, 0, 59));
+                        hasTime = true;
+                    }
+                    else
+                    {
+                        endDt = new DateTime(y2, m2, clampedDay);
+                    }
+                }
+            }
+            else if (DateTime.TryParse(cleaned, out var dtParsed))
+            {
+                endDt = dtParsed;
+                hasTime = dtParsed.TimeOfDay != TimeSpan.Zero && dtParsed.TimeOfDay != new TimeSpan(23, 59, 59);
+            }
+
+            if (!endDt.HasValue) return false;
+
+            // Nếu có thành phần giờ:phút:giây thì so sánh chính xác với thời điểm hiện tại DateTime.Now
+            // Nếu chỉ có ngày (không có giờ hoặc mốc 00:00:00 / 23:59:59) thì so sánh với hết ngày hôm nay (hoặc DateTime.Today)
+            if (hasTime)
+            {
+                return endDt.Value < DateTime.Now;
+            }
+
+            return endDt.Value.Date < DateTime.Today;
+    }
+
+    public static bool IsWithinOneYear(string? startDate, string? timeName, string? endDate)
+    {
+        var today = DateTime.Today;
+        var oneYearAgo = today.AddYears(-1);
+
+        if (!string.IsNullOrWhiteSpace(startDate))
+        {
+            var cleaned = startDate.Trim();
+            var parts = cleaned.Split(new[] { '/', '-', ' ', ':', '.' }, StringSplitOptions.RemoveEmptyEntries);
+
+            if (parts.Length >= 3 && parts[2].Length == 4 &&
+                int.TryParse(parts[0], out var d) &&
+                int.TryParse(parts[1], out var m) &&
+                int.TryParse(parts[2], out var y))
+            {
+                if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)
+                {
+                    var dt = new DateTime(y, m, Math.Min(d, DateTime.DaysInMonth(y, m)));
+                    return dt >= oneYearAgo;
+                }
+            }
+            else if (parts.Length >= 3 && parts[0].Length == 4 &&
+                     int.TryParse(parts[0], out var y2) &&
+                     int.TryParse(parts[1], out var m2) &&
+                     int.TryParse(parts[2], out var d2))
+            {
+                if (y2 >= 1900 && y2 <= 2100 && m2 >= 1 && m2 <= 12 && d2 >= 1 && d2 <= 31)
+                {
+                    var dt = new DateTime(y2, m2, Math.Min(d2, DateTime.DaysInMonth(y2, m2)));
+                    return dt >= oneYearAgo;
+                }
+            }
+            else if (DateTime.TryParse(cleaned, out var dtParsed))
+            {
+                return dtParsed.Date >= oneYearAgo;
+            }
+        }
+
+        var raw = (timeName ?? "") + " " + (endDate ?? "");
+        var match = Regex.Match(raw, @"\b(19\d\d|20\d\d)\b");
+        if (match.Success && int.TryParse(match.Value, out var yMatch))
+        {
+            return yMatch >= (today.Year - 1);
+        }
+
+        return true;
+    }
+
     public string DisplayDateColumn
     {
         get
@@ -114,7 +385,10 @@ public class ReportItem : ViewModelBase
                 {
                     return !string.IsNullOrWhiteSpace(ApprovedDate) ? ApprovedDate : EndDate;
                 }
-                // Nếu trạng thái là báo cáo đã gửi hoặc chưa duyệt thì để trống
+                if (IsExpired)
+                {
+                    return EndDate;
+                }
                 return string.Empty;
             }
 
@@ -122,11 +396,6 @@ public class ReportItem : ViewModelBase
         }
     }
 
-    /// <summary>
-    /// Mã số phục vụ sắp xếp ngày tháng theo thứ tự thời gian chuẩn (yyyyMMdd).
-    /// Hỗ trợ cả định dạng ngày Việt Nam dd/MM/yyyy và các định dạng yyyy-MM-dd.
-    /// Giá trị rỗng được đưa về 0 (đầu hoặc cuối tùy hướng sắp xếp).
-    /// </summary>
     public long DateSortKey => CalculateDateSortKey(DisplayDateColumn);
 
     public static long CalculateDateSortKey(string? dateStr)
@@ -136,7 +405,6 @@ public class ReportItem : ViewModelBase
         var cleaned = dateStr.Trim();
         var parts = cleaned.Split(new[] { '/', '-', ' ', ':', '.' }, StringSplitOptions.RemoveEmptyEntries);
 
-        // Case 1: dd/MM/yyyy [HH:mm:ss]
         if (parts.Length >= 3 && parts[2].Length == 4 &&
             int.TryParse(parts[0], out var d) &&
             int.TryParse(parts[1], out var m) &&
@@ -148,7 +416,6 @@ public class ReportItem : ViewModelBase
             return (y * 10000L + m * 100L + d) * 1000000L + (h * 10000L + min * 100L + s);
         }
 
-        // Case 2: yyyy/MM/dd [HH:mm:ss]
         if (parts.Length >= 3 && parts[0].Length == 4 &&
             int.TryParse(parts[0], out var y2) &&
             int.TryParse(parts[1], out var m2) &&
@@ -169,9 +436,6 @@ public class ReportItem : ViewModelBase
         return 0;
     }
 
-    /// <summary>
-    /// Mã số phục vụ sắp xếp Kỳ dữ liệu từ nhỏ đến lớn (theo thứ tự thời gian)
-    /// </summary>
     public long PeriodSortKey => CalculatePeriodSortKey(TimeName, StartDate, EndDate);
 
     public static long CalculatePeriodSortKey(string? timeName, string? startDate, string? endDate)
@@ -179,15 +443,14 @@ public class ReportItem : ViewModelBase
         var raw = (timeName ?? "").Trim().ToLower();
         int year = 0;
 
-        // 1. Tách Năm (Year)
-        var yearMatch = System.Text.RegularExpressions.Regex.Match(raw, @"\b(19\d\d|20\d\d)\b");
+        var yearMatch = Regex.Match(raw, @"\b(19\d\d|20\d\d)\b");
         if (yearMatch.Success && int.TryParse(yearMatch.Value, out var y))
         {
             year = y;
         }
         else if (!string.IsNullOrWhiteSpace(endDate))
         {
-            var endYearMatch = System.Text.RegularExpressions.Regex.Match(endDate, @"\b(19\d\d|20\d\d)\b");
+            var endYearMatch = Regex.Match(endDate, @"\b(19\d\d|20\d\d)\b");
             if (endYearMatch.Success && int.TryParse(endYearMatch.Value, out var ey))
             {
                 year = ey;
@@ -195,7 +458,7 @@ public class ReportItem : ViewModelBase
         }
         else if (!string.IsNullOrWhiteSpace(startDate))
         {
-            var startYearMatch = System.Text.RegularExpressions.Regex.Match(startDate, @"\b(19\d\d|20\d\d)\b");
+            var startYearMatch = Regex.Match(startDate, @"\b(19\d\d|20\d\d)\b");
             if (startYearMatch.Success && int.TryParse(startYearMatch.Value, out var sy))
             {
                 year = sy;
@@ -206,22 +469,19 @@ public class ReportItem : ViewModelBase
 
         long subKey = 0;
 
-        // 2. Tháng (Tháng 1 .. 12)
-        var monthMatch = System.Text.RegularExpressions.Regex.Match(raw, @"(?:tháng|thang|t)\s*0?(\d+)");
+        var monthMatch = Regex.Match(raw, @"(?:tháng|thang|t)\s*0?(\d+)");
         if (monthMatch.Success && int.TryParse(monthMatch.Groups[1].Value, out var m))
         {
             subKey = 1000 + m * 100;
         }
-        // 3. Quý (Quý 1 .. 4)
-        else if (System.Text.RegularExpressions.Regex.IsMatch(raw, @"(?:quý|quy|q)\s*([1-4])"))
+        else if (Regex.IsMatch(raw, @"(?:quý|quy|q)\s*([1-4])"))
         {
-            var qMatch = System.Text.RegularExpressions.Regex.Match(raw, @"(?:quý|quy|q)\s*([1-4])");
+            var qMatch = Regex.Match(raw, @"(?:quý|quy|q)\s*([1-4])");
             if (int.TryParse(qMatch.Groups[1].Value, out var q))
             {
                 subKey = 3000 + q * 250;
             }
         }
-        // 4. 6 Tháng (6 tháng đầu năm / cuối năm)
         else if (raw.Contains("6 tháng") || raw.Contains("6thang") || raw.Contains("bán niên"))
         {
             if (raw.Contains("cuối") || raw.Contains("cuoi"))
@@ -229,30 +489,26 @@ public class ReportItem : ViewModelBase
             else
                 subKey = 5100;
         }
-        // 5. 9 Tháng (9 tháng)
         else if (raw.Contains("9 tháng") || raw.Contains("9thang"))
         {
             subKey = 6000;
         }
-        // 6. Tuần (Tuần 1 .. 53)
-        else if (System.Text.RegularExpressions.Regex.IsMatch(raw, @"(?:tuần|tuan)\s*0?(\d+)"))
+        else if (Regex.IsMatch(raw, @"(?:tuần|tuan)\s*0?(\d+)"))
         {
-            var wMatch = System.Text.RegularExpressions.Regex.Match(raw, @"(?:tuần|tuan)\s*0?(\d+)");
+            var wMatch = Regex.Match(raw, @"(?:tuần|tuan)\s*0?(\d+)");
             if (int.TryParse(wMatch.Groups[1].Value, out var w))
             {
                 subKey = 500 + w * 10;
             }
         }
-        // 7. Ngày (Ngày 1 .. 31)
-        else if (System.Text.RegularExpressions.Regex.IsMatch(raw, @"(?:ngày|ngay)\s*0?(\d+)"))
+        else if (Regex.IsMatch(raw, @"(?:ngày|ngay)\s*0?(\d+)"))
         {
-            var dMatch = System.Text.RegularExpressions.Regex.Match(raw, @"(?:ngày|ngay)\s*0?(\d+)");
+            var dMatch = Regex.Match(raw, @"(?:ngày|ngay)\s*0?(\d+)");
             if (int.TryParse(dMatch.Groups[1].Value, out var d))
             {
                 subKey = 100 + d;
             }
         }
-        // 8. Năm (Năm 2026...)
         else if (raw.Contains("năm") || raw.Contains("nam"))
         {
             subKey = 8000;
@@ -271,91 +527,22 @@ public class ReportItem : ViewModelBase
     public bool IsApprovalCategory => Category == ReportCategoryType.Approval;
     public bool IsAggregateCategory => Category == ReportCategoryType.Aggregate;
 
-    // =========================================================================
-    // ICON VISIBILITY FLAGS (Phân quyền độc lập 100% cho từng mục)
-    // =========================================================================
-
-    // --- MỤC 1 & 5: NHẬP BÁO CÁO & TỔNG HỢP BÁO CÁO ---
-    /// <summary>
-    /// Mục 1 & 5: ✏️ Cây bút (ở Nhập báo cáo số liệu và Tổng hợp báo cáo để xem/sửa/tổng hợp dữ liệu)
-    /// </summary>
     public bool CanEdit => IsInputCategory || IsAggregateCategory;
-
-    /// <summary>
-    /// Mục 5: ⚡ Cây bút xem & tổng hợp báo cáo
-    /// </summary>
-    public bool CanAggregateEdit => IsAggregateCategory;
-
-    /// <summary>
-    /// Mục 1: 💬 Message xem lý do từ chối (chỉ xuất hiện ở báo cáo bị từ chối trong mục 1)
-    /// </summary>
     public bool HasRejectionReason => IsInputCategory && (StateId is 8 or 5 or 9 || Status is "8" or "5" or "9" || !string.IsNullOrWhiteSpace(Note) || DisplayStatusName.Contains("từ chối") || DisplayStatusName.Contains("trả lại"));
-
-    // --- MỤC 2: GỬI BÁO CÁO ---
-    /// <summary>
-    /// Mục 2: 👁️ Con mắt xem chi tiết báo cáo
-    /// </summary>
     public bool CanSubmitView => IsSubmitCategory;
-
-    /// <summary>
-    /// Mục 2: ✈️ Gửi báo cáo lên cấp trên / Tỉnh
-    /// </summary>
     public bool CanSendReport => IsSubmitCategory;
-
-    /// <summary>
-    /// Mục 2: 🚫 Từ chối báo cáo
-    /// </summary>
     public bool CanSubmitReject => IsSubmitCategory;
-
-    /// <summary>
-    /// Mục 2: 💬 Xem ý kiến trình lãnh đạo đã nhập ở mục 1
-    /// </summary>
     public bool HasSubmitOpinion => IsSubmitCategory && (!string.IsNullOrWhiteSpace(SubmitOpinion) || !string.IsNullOrWhiteSpace(Note));
-
-    // --- MỤC 3: THEO DÕI TRẠNG THÁI BÁO CÁO ---
-    /// <summary>
-    /// Mục 3: 👁️ Con mắt xem chi tiết báo cáo
-    /// </summary>
+    public bool IsExpiredReport => IsTrackingCategory && DisplayStatusName.Contains("hết hạn");
     public bool CanTrackingView => IsTrackingCategory;
-
-    /// <summary>
-    /// Mục 3: 🔄 Yêu cầu đính chính (CHỈ dành cho báo cáo Đã gửi (3) hoặc Đã duyệt (4), và chưa gửi yêu cầu)
-    /// </summary>
     public bool CanRequestCorrection => IsTrackingCategory &&
         (StateId == 3 || StateId == 4 || Status is "3" or "3.0" or "4" or "4.0" || DisplayStatusName.ToLower().Contains("đã gửi") || DisplayStatusName.ToLower().Contains("đã duyệt") || DisplayStatusName.ToLower().Contains("phê duyệt")) &&
         CorrectionReq != 1;
-
-    // --- MỤC 4: DUYỆT BÁO CÁO (CHỈ 2 LOẠI: ĐÃ GỬI & ĐÃ DUYỆT) ---
-    /// <summary>
-    /// Mục 4: 👁️ Con mắt xem báo cáo trong màn hình Duyệt báo cáo (Dành cho cả 2 loại: Đã gửi và Đã duyệt)
-    /// </summary>
     public bool CanApprovalView => IsApprovalCategory;
-
-    /// <summary>
-    /// Mục 4: ✅ Icon Duyệt báo cáo (CHỈ dành cho Báo cáo đã được gửi - State 3)
-    /// </summary>
     public bool CanApprovalApprove => IsApprovalCategory && (StateId == 3 || Status is "3" or "3.0" || DisplayStatusName.Contains("đã gửi"));
-
-    /// <summary>
-    /// Mục 4: 📝 Icon Duyệt yêu cầu đính chính (CHỈ dành cho Báo cáo đã được duyệt - State 4 KHI CÓ YÊU CẦU ĐÍNH CHÍNH)
-    /// </summary>
     public bool CanApprovalApproveCorrection => IsApprovalCategory && (StateId == 4 || Status is "4" or "4.0" || DisplayStatusName.Contains("đã duyệt")) && CorrectionReq > 0;
-
-    /// <summary>
-    /// Mục 4: 🚫 Icon Từ chối báo cáo (Dành cho cả 2 loại báo cáo: Đã gửi hoặc Đã duyệt)
-    /// </summary>
     public bool CanApprovalReject => IsApprovalCategory;
 
-    // Compatibility aliases
-    public bool CanView => CanSubmitView || CanTrackingView || CanApprovalView;
-    public bool CanRejectReport => CanSubmitReject;
-    public bool CanApproveReport => CanApprovalApprove;
-    public bool CanApproveCorrection => CanApprovalApproveCorrection;
-    public bool HasCorrectionRequest => CorrectionReq > 0;
-
-    /// <summary>
-    /// Thông báo thay đổi đồng loạt trạng thái để UI cập nhật ngay lập tức các nút và nhãn trạng thái
-    /// </summary>
     public void NotifyStatusChanged()
     {
         OnPropertyChanged(nameof(Category));
@@ -373,6 +560,7 @@ public class ReportItem : ViewModelBase
         OnPropertyChanged(nameof(DateSortKey));
         OnPropertyChanged(nameof(StatusBadgeBackground));
         OnPropertyChanged(nameof(StatusBadgeForeground));
+        OnPropertyChanged(nameof(StatusBadgeBorder));
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(CanSubmitView));
         OnPropertyChanged(nameof(CanSendReport));
@@ -382,108 +570,95 @@ public class ReportItem : ViewModelBase
         OnPropertyChanged(nameof(CanApprovalApproveCorrection));
         OnPropertyChanged(nameof(CanApprovalReject));
         OnPropertyChanged(nameof(CanRequestCorrection));
-        OnPropertyChanged(nameof(HasCorrectionRequest));
         OnPropertyChanged(nameof(HasRejectionReason));
     }
 
     private string ResolveStatusName()
     {
-        if (!string.IsNullOrWhiteSpace(StatusName) && !StatusName.Equals("null", StringComparison.OrdinalIgnoreCase))
+        if (IsTrackingCategory)
         {
-            var clean = StatusName.Trim();
-            if (clean.Length > 0)
+            var isApproved = StateId == 4 || Status is "4" or "4.0" || (StatusName?.ToLowerInvariant().Contains("đã duyệt") ?? false) || (StatusName?.ToLowerInvariant().Contains("phe duyet") ?? false);
+            if (!isApproved && IsExpired)
             {
-                if (clean.Contains("cấp đơn vị giao") || clean.Contains("đã duyệt cấp đơn vị"))
-                    return "Báo cáo đã được duyệt";
-                return clean;
+                return "Báo cáo đã hết hạn";
             }
         }
 
-        var raw = Status?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(raw) || raw.Equals("null", StringComparison.OrdinalIgnoreCase))
+        var nameToCheck = (!string.IsNullOrWhiteSpace(StatusName) && !StatusName.Equals("null", StringComparison.OrdinalIgnoreCase))
+            ? StatusName.Trim()
+            : (Status?.Trim() ?? string.Empty);
+
+        if (string.IsNullOrWhiteSpace(nameToCheck) || nameToCheck.Equals("null", StringComparison.OrdinalIgnoreCase))
             return "Đang nhập liệu";
 
-        var sLower = raw.ToLower();
+        var sLower = nameToCheck.ToLowerInvariant();
 
-        // 1. Nhóm Đã giao (1)
-        if (raw is "1" or "1.0" || sLower.Contains("đã giao") || sLower.Contains("da giao"))
+        if (nameToCheck is "1" or "1.0" || sLower.Contains("đã giao") || sLower.Contains("da giao"))
             return "Đã giao";
 
-        // 2. Nhóm Đang nhập liệu / tổng hợp (7)
-        if (raw is "7" or "7.0" || sLower.Contains("đang nhập") || sLower.Contains("tổng hợp") || sLower.Contains("dang nhap"))
-            return "Đang nhập liệu, tổng hợp";
+        if (nameToCheck is "7" or "7.0" || sLower.Contains("đang nhập") || sLower.Contains("dang nhập") || sLower.Contains("dang nhap") || sLower.Contains("tổng hợp") || sLower.Contains("tong hop"))
+        {
+            if (sLower.Contains("tổng hợp") || sLower.Contains("tong hop"))
+                return "Đang nhập liệu, tổng hợp";
+            return "Đang nhập liệu";
+        }
 
-        // 3. Nhóm Đã trình lãnh đạo (2)
-        if (raw is "2" or "2.0" || sLower.Contains("đã trình") || sLower.Contains("trình lãnh đạo") || sLower.Contains("da trinh"))
+        if (nameToCheck is "2" or "2.0" || sLower.Contains("đã trình") || sLower.Contains("da trinh") || sLower.Contains("trình lãnh đạo"))
             return "Đã trình lãnh đạo";
 
-        // 4. Nhóm Báo cáo đã được gửi (3)
-        if (raw is "3" or "3.0" || sLower.Contains("đã gửi") || sLower.Contains("da gui"))
+        if (nameToCheck is "3" or "3.0" || sLower.Contains("đã gửi") || sLower.Contains("da gui"))
             return "Báo cáo đã được gửi";
 
-        // 5. Nhóm Báo cáo đã được duyệt cấp đơn vị giao (4) -> Rút gọn thành "Báo cáo đã được duyệt"
-        if (raw is "4" or "4.0" || sLower.Contains("cấp đơn vị giao") || sLower.Contains("đã duyệt") || sLower.Contains("đã phê duyệt") || sLower.Contains("phe duyet"))
+        if (nameToCheck is "4" or "4.0" || sLower.Contains("cấp đơn vị giao") || sLower.Contains("đã duyệt") || sLower.Contains("da duyet") || sLower.Contains("phê duyệt") || sLower.Contains("phe duyet"))
             return "Báo cáo đã được duyệt";
 
-        // 6. Nhóm Báo cáo bị từ chối cấp đơn vị (8, 5, 9)
-        if (raw is "8" or "8.0" || sLower.Contains("từ chối cấp đơn vị"))
+        if (nameToCheck is "8" or "8.0" || sLower.Contains("từ chối cấp đơn vị"))
             return "Báo cáo bị từ chối cấp đơn vị";
 
-        if (raw is "5" or "5.0" || raw is "9" or "9.0" || sLower.Contains("nhập lại") || sLower.Contains("từ chối") || sLower.Contains("trả lại") || sLower.Contains("tu choi") || sLower.Contains("tra lai"))
+        if (nameToCheck is "5" or "5.0" || nameToCheck is "9" or "9.0" || sLower.Contains("nhập lại") || sLower.Contains("nhap lai") || sLower.Contains("từ chối") || sLower.Contains("tu choi") || sLower.Contains("trả lại") || sLower.Contains("tra lai"))
             return "Báo cáo bị từ chối cấp đơn vị";
 
-        // 7. Nhóm Báo cáo cần đính chính (6)
-        if (raw is "6" or "6.0" || sLower.Contains("đính chính") || sLower.Contains("dinh chinh"))
+        if (nameToCheck is "6" or "6.0" || sLower.Contains("đính chính") || sLower.Contains("dinh chinh"))
             return "Báo cáo cần đính chính";
 
-        return raw;
+        if (sLower.Contains("hết hạn") || sLower.Contains("het han"))
+            return "Báo cáo đã hết hạn";
+
+        if (nameToCheck.StartsWith("Dang ", StringComparison.OrdinalIgnoreCase))
+            return "Đang " + nameToCheck.Substring(5);
+
+        return nameToCheck;
     }
 
-    public string StatusBadgeBackground
+    public string StatusBadgeBackground => ResolveStatusBadgeColors().Background;
+    public string StatusBadgeForeground => ResolveStatusBadgeColors().Foreground;
+    public string StatusBadgeBorder => ResolveStatusBadgeColors().Border;
+
+    private (string Background, string Foreground, string Border) ResolveStatusBadgeColors()
     {
-        get
-        {
-            var name = DisplayStatusName.ToLowerInvariant();
+        var name = DisplayStatusName.ToLowerInvariant();
 
-            // 1. Báo cáo đã được duyệt (Màu xanh lá)
-            if (StateId == 4 || Status is "4" or "4.0" || name.Contains("đã duyệt") || name.Contains("phê duyệt"))
-                return "#DCFCE7"; // Xanh lá nhạt
+        if (name.Contains("hết hạn") || name.Contains("het han") ||
+            StateId is 8 or 5 or 9 or 6 || Status is "8" or "8.0" or "5" or "5.0" or "9" or "9.0" or "6" or "6.0" ||
+            name.Contains("từ chối") || name.Contains("trả lại") || name.Contains("đính chính") || name.Contains("nhập lại") ||
+            name.Contains("tu choi") || name.Contains("tra lai") || name.Contains("dinh chinh"))
+            return ("#FEE2E2", "#DC2626", "#FECACA");
 
-            // 2. Bị từ chối / cần đính chính (Màu đỏ)
-            if (StateId is 8 or 5 or 9 or 6 || Status is "8" or "8.0" or "5" or "5.0" or "9" or "9.0" or "6" or "6.0" ||
-                name.Contains("từ chối") || name.Contains("trả lại") || name.Contains("đính chính") || name.Contains("nhập lại"))
-                return "#FEE2E2"; // Đỏ nhạt
+        if (StateId == 4 || Status is "4" or "4.0" || name.Contains("đã duyệt") || name.Contains("phê duyệt") || name.Contains("da duyet") || name.Contains("phe duyet"))
+            return ("#DCFCE7", "#15803D", "#86EFAC");
 
-            // 3. Báo cáo đã được gửi (Màu vàng)
-            if (StateId == 3 || Status is "3" or "3.0" || name.Contains("đã gửi"))
-                return "#FEF3C7"; // Vàng nhạt
+        if (StateId == 3 || Status is "3" or "3.0" || name.Contains("đã gửi") || name.Contains("da gui"))
+            return ("#FEF3C7", "#B45309", "#FDE68A");
 
-            // 4. Còn lại: Đã giao, Đã trình lãnh đạo, Đang nhập liệu, tổng hợp (Màu xanh dương)
-            return "#E0F2FE"; // Xanh dương nhạt
-        }
-    }
+        if (StateId == 2 || Status is "2" or "2.0" || name.Contains("trình") || name.Contains("trinh"))
+            return ("#EFF6FF", "#1E40AF", "#BFDBFE");
 
-    public string StatusBadgeForeground
-    {
-        get
-        {
-            var name = DisplayStatusName.ToLowerInvariant();
+        if (name.Contains("đã giao") || name.Contains("da giao"))
+            return ("#E0F2FE", "#0369A1", "#BAE6FD");
 
-            // 1. Báo cáo đã được duyệt (Màu xanh lá đậm)
-            if (StateId == 4 || Status is "4" or "4.0" || name.Contains("đã duyệt") || name.Contains("phê duyệt"))
-                return "#15803D"; // Xanh lá đậm
+        if (name.Contains("nhập") || name.Contains("nhap") || name.Contains("tổng hợp") || name.Contains("tong hop"))
+            return ("#EEF2FF", "#4338CA", "#C7D2FE");
 
-            // 2. Bị từ chối / cần đính chính (Màu đỏ đậm)
-            if (StateId is 8 or 5 or 9 or 6 || Status is "8" or "8.0" or "5" or "5.0" or "9" or "9.0" or "6" or "6.0" ||
-                name.Contains("từ chối") || name.Contains("trả lại") || name.Contains("đính chính") || name.Contains("nhập lại"))
-                return "#DC2626"; // Đỏ đậm
-
-            // 3. Báo cáo đã được gửi (Màu vàng đậm)
-            if (StateId == 3 || Status is "3" or "3.0" || name.Contains("đã gửi"))
-                return "#B45309"; // Vàng đậm
-
-            // 4. Còn lại: Đã giao, Đã trình lãnh đạo, Đang nhập liệu, tổng hợp (Màu xanh dương đậm)
-            return "#0369A1"; // Xanh dương đậm
-        }
+        return ("#F1F5F9", "#475569", "#CBD5E1");
     }
 }

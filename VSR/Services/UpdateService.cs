@@ -106,10 +106,42 @@ public class UpdateService
         return info;
     }
 
+    public static void CleanupIncompleteDownloads()
+    {
+        try
+        {
+            var executablePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
+            {
+                try { executablePath = Process.GetCurrentProcess().MainModule?.FileName; } catch { }
+            }
+
+            if (!string.IsNullOrWhiteSpace(executablePath))
+            {
+                var downloadedPath = executablePath + ".new";
+                if (File.Exists(downloadedPath))
+                {
+                    File.Delete(downloadedPath);
+                }
+
+                var tempDownloadPath = executablePath + ".download";
+                if (File.Exists(tempDownloadPath))
+                {
+                    File.Delete(tempDownloadPath);
+                }
+            }
+        }
+        catch
+        {
+            // Bỏ qua lỗi xóa file tạm
+        }
+    }
+
     /// <summary>Tải VSR.exe mới, thay thế bản hiện tại sau khi ứng dụng đã thoát, rồi khởi động lại.</summary>
     public async Task<(bool Success, string Message)> DownloadAndInstallAsync(
         string downloadUrl,
-        IProgress<(long BytesRead, long TotalBytes, double Percentage)>? progress = null)
+        IProgress<(long BytesRead, long TotalBytes, double Percentage)>? progress = null,
+        System.Threading.CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(downloadUrl))
             return (false, "Không tìm thấy file VSR.exe của bản phát hành mới.");
@@ -128,25 +160,42 @@ public class UpdateService
             return (false, "Không xác định được file VSR.exe hiện tại để cập nhật.");
 
         var downloadedPath = executablePath + ".new";
+        var isCompletedSuccessfully = false;
+
+        // Đăng ký dọn dẹp file nếu ứng dụng bị đóng ngang (ProcessExit / AppDomain Unhandled)
+        EventHandler? onExit = null;
+        onExit = (_, _) =>
+        {
+            if (!isCompletedSuccessfully)
+            {
+                try { if (File.Exists(downloadedPath)) File.Delete(downloadedPath); } catch { }
+            }
+        };
+        AppDomain.CurrentDomain.ProcessExit += onExit;
+
         try
         {
+            // Dọn dẹp tàn dư cũ nếu có trước khi bắt đầu tải mới
+            try { if (File.Exists(downloadedPath)) File.Delete(downloadedPath); } catch { }
+
             using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             client.DefaultRequestHeaders.Add("User-Agent", "VSR-App");
 
-            using var response = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
+            using var response = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             response.EnsureSuccessStatusCode();
 
             var totalBytes = response.Content.Headers.ContentLength ?? -1L;
-            await using (var source = await response.Content.ReadAsStreamAsync())
+            await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken))
             await using (var destination = new FileStream(downloadedPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 var buffer = new byte[81920];
                 long totalRead = 0;
                 int bytesRead;
 
-                while ((bytesRead = await source.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                while ((bytesRead = await source.ReadAsync(buffer, 0, buffer.Length, cancellationToken)) > 0)
                 {
-                    await destination.WriteAsync(buffer, 0, bytesRead);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await destination.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
                     totalRead += bytesRead;
 
                     if (totalBytes > 0)
@@ -162,7 +211,10 @@ public class UpdateService
             }
 
             if (!File.Exists(downloadedPath) || new FileInfo(downloadedPath).Length == 0)
+            {
+                try { if (File.Exists(downloadedPath)) File.Delete(downloadedPath); } catch { }
                 return (false, "File cập nhật tải về không hợp lệ hoặc bị rỗng.");
+            }
 
             var scriptPath = Path.Combine(Path.GetTempPath(), $"VSR-update-{Guid.NewGuid():N}.cmd");
             var script = "@echo off\r\n" +
@@ -183,7 +235,9 @@ public class UpdateService
                          "start \"\" \"!TARGET!\"\r\n" +
                          "del \"%~f0\"\r\n";
 
-            await File.WriteAllTextAsync(scriptPath, script);
+            await File.WriteAllTextAsync(scriptPath, script, cancellationToken);
+
+            isCompletedSuccessfully = true;
 
             Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{scriptPath}\"")
             {
@@ -193,10 +247,28 @@ public class UpdateService
 
             return (true, "Đã tải bản mới thành công. Đang khởi động lại...");
         }
+        catch (OperationCanceledException)
+        {
+            try { if (File.Exists(downloadedPath)) File.Delete(downloadedPath); } catch { }
+            return (false, "Đã hủy quá trình tải bản cập nhật.");
+        }
         catch (Exception ex)
         {
             try { if (File.Exists(downloadedPath)) File.Delete(downloadedPath); } catch { }
             return (false, $"Không thể tải bản cập nhật: {ex.Message}");
+        }
+        finally
+        {
+            if (onExit != null)
+            {
+                AppDomain.CurrentDomain.ProcessExit -= onExit;
+            }
+
+            // Nếu không thành công thì chắc chắn dọn dẹp file .new
+            if (!isCompletedSuccessfully)
+            {
+                try { if (File.Exists(downloadedPath)) File.Delete(downloadedPath); } catch { }
+            }
         }
     }
 }

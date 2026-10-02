@@ -106,6 +106,8 @@ public static class IocProcedures
     public const string GetReportData = "FNC003_S202";
     /// <summary>Lưu / cập nhật dữ liệu báo cáo</summary>
     public const string SaveReport = "FNC003_P220";
+    /// <summary>Xóa chỉ tiêu khỏi biểu mẫu</summary>
+    public const string DeleteIndicator = "FNC003_P09";
     /// <summary>Lấy danh mục đơn vị phòng ban</summary>
     public const string GetDepartments = "FNC006_S200";
     /// <summary>Cập nhật trạng thái duyệt báo cáo</summary>

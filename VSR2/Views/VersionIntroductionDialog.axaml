@@ -1,0 +1,95 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:services="using:VSR.Services"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        d:DesignWidth="620" d:DesignHeight="540"
+        x:Class="VSR.Views.VersionIntroductionDialog"
+        Title="Giới thiệu phiên bản"
+        Icon="/Assets/app.ico"
+        Width="620" Height="540"
+        MinWidth="560" MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="#F8FAFC">
+
+    <Window.Styles>
+        <Style Selector="Border.feature-card">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14 12"/>
+            <Setter Property="Margin" Value="0 0 0 10"/>
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="#1D4ED8"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="Padding" Value="16 0"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.primary:pointerover">
+            <Setter Property="Background" Value="#2563EB"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Background="#1E3A8A" Padding="22 18">
+            <Grid ColumnDefinitions="Auto,*">
+                <Border Grid.Column="0" Width="46" Height="46" CornerRadius="23" Background="#FFFFFF22" Margin="0 0 14 0">
+                    <TextBlock Text="✨" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Name="TxtTitle" Text="Có gì mới" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
+                    <TextBlock Name="TxtVersion" Text="Phiên bản" FontSize="11.5" Foreground="#BFDBFE"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl Name="FeaturesList" Margin="20 16 20 8">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="services:VersionHighlightItem" x:DataType="services:VersionHighlightItem">
+                            <Border Classes="feature-card">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <Border Grid.Column="0" Width="42" Height="42" CornerRadius="9" Background="#EFF6FF" Margin="0 0 12 0" VerticalAlignment="Top">
+                                        <TextBlock Text="{Binding Icon}" FontSize="21" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="#0F172A" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="#64748B" TextWrapping="Wrap" LineHeight="18"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0 1 0 0" Padding="20 12">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="💡" FontSize="14"/>
+                    <TextBlock Text="Bạn có thể mở lại nội dung này bằng biểu tượng ✨ cạnh chuông thông báo."
+                               FontSize="11" Foreground="#64748B" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button Grid.Column="1" Classes="primary" Click="OnCloseClick" Width="110" Height="36"
+                        VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                    <TextBlock Text="Đã hiểu" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               FontWeight="SemiBold" FontSize="13"/>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
+

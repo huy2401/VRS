@@ -3,822 +3,479 @@
 > **Tên dự án**: VSR - Phần Mềm Quản Lý & Nhập Liệu Báo Cáo IOC Hà Tĩnh (Client Edition)  
 > **Tệp cấu hình Project**: [`VSR.csproj`](file:///d:/VSR/VSR/VSR/VSR.csproj)  
 > **Đường dẫn thư mục**: `d:\VSR\VSR\VSR\`  
-> **Nền tảng công nghệ**: C# 13, .NET 10.0 (`net10.0`), Avalonia UI 12.1.0, MVVM Pattern  
-> **Mục tiêu**: Ứng dụng Desktop toàn diện cho các Sở, Ban, Ngành, Đơn vị trực thuộc tỉnh Hà Tĩnh tra cứu, nhập liệu, gửi duyệt, theo dõi tiến độ và tổng hợp số liệu báo cáo qua 5 phân hệ tác vụ (**Nhập báo cáo**, **Gửi báo cáo**, **Theo dõi trạng thái**, **Duyệt báo cáo**, **Tổng hợp số liệu**), lọc dữ liệu đa chiều và tích hợp cơ sở dữ liệu quan hệ PostgreSQL trên hệ thống Trung tâm Điều hành Thông minh (**IOC Hà Tĩnh** - `https://baocao.hatinh.gov.vn/ioc/RestService`).
+> **Nền tảng công nghệ**: C# 13, .NET 10.0 (`net10.0`), Avalonia UI 12.1.0, MVVM Pattern, ClosedXML, SkiaSharp
+> **Mục tiêu**: Ứng dụng Desktop dành riêng cho các Sở, Ban, Ngành, Đơn vị trực thuộc tỉnh Hà Tĩnh tra cứu, nhập liệu chỉ tiêu, nộp báo cáo, trình lãnh đạo, theo dõi trạng thái, duyệt báo cáo/đính chính và tổng hợp số liệu trực tiếp qua hệ thống Trung tâm Điều hành Thông minh (**IOC Hà Tĩnh** - `https://baocao.hatinh.gov.vn/ioc/RestService`).
 
 ---
 
-## 1. Tổng quan Dự án & Vị trí trong Hệ sinh thái VSR
+## 1. Tổng Quan Dự Án & Kiến Trúc Hệ Thống
 
-Hệ sinh thái **VSR (Hà Tĩnh IOC)** bao gồm 4 phân hệ chính:
-1. **`VSR` (Dự án này - `d:\VSR\VSR\VSR`)**: Ứng dụng Desktop Client dành cho Đơn vị / Sở Ban Ngành quản lý trọn vẹn vòng đời báo cáo qua 5 Tab nghiệp vụ (`Nhập báo cáo số liệu`, `Gửi báo cáo`, `Theo dõi trạng thái báo cáo`, `Duyệt báo cáo`, `Tổng hợp báo cáo`), lọc đa chiều theo biểu mẫu / cơ quan / chu kỳ / trạng thái, hỗ trợ sắp xếp theo thời gian thực chuẩn xác (`DateSortKey`) và duyệt đính chính hàng loạt.
-2. **`VSRtool` (`d:\VSR\VSR tool\VSRtool\VSRtool`)**: Ứng dụng Desktop Admin dành cho Quản trị viên Tỉnh (Giao báo cáo hàng loạt `FNC001_P15H`, Thu hồi báo cáo `FNC019_P01`, Quản lý & Xóa cây danh mục `ADM007_008`).
-3. **Phân hệ Cơ sở Dữ liệu PostgreSQL & Chuẩn Hóa Chỉ Tiêu (`CTKTXH`)**: CSDL PostgreSQL cục bộ (`localhost:5432`, schema `vsr.ctktxh_chitieu`) quản lý 369 chỉ tiêu KTXH tập trung và 379 lượt phân quyền 15 Sở ngành, đồng bộ cùng file danh mục chuẩn `CT_CHITIEU.xls`.
-4. **Bộ kịch bản Python (`nhap_bao_cao_log_in.py`, `tool_giao_baocao.py`, `Excute.py`...)**: Kịch bản chạy ngầm tự động đọc dữ liệu từ Excel (`Backup/`) và nạp số liệu trực tiếp vào server IOC.
+Ứng dụng **VSR Client** đóng vai trò là giao diện máy trạm (Desktop Client) kết nối trực tiếp với cổng dịch vụ RESTful của hệ thống IOC Hà Tĩnh. Ứng dụng cung cấp trải nghiệm nhập liệu chuyên nghiệp, hỗ trợ đầy đủ các thao tác bảng tính tương tự Microsoft Excel và xử lý đồng bộ dữ liệu thời gian thực.
 
 ```mermaid
 graph TD
     subgraph "Hệ Thống IOC Hà Tĩnh (Server)"
         IOC["https://baocao.hatinh.gov.vn/ioc/RestService"]
-        AUTH["login.ValidateUser & manager.jsp"]
+        AUTH_SERV["login.ValidateUser & manager.jsp"]
+        SMS_SERV["/sendSms"]
     end
 
-    subgraph "Phân Hệ Client (Dự án VSR .NET 10)"
-        UI["MainWindow.axaml (Sidebar Menu 5 Tabs + Searchable Dropdown + DataGrid)"]
-        VM["MainViewModel & LoginViewModel (MVVM)"]
-        SVC["AuthService & ReportService"]
-        STORE["saved_account.json / Account.json"]
+    subgraph "Ứng Dụng VSR Client (.NET 10 / Avalonia UI)"
+        UI_MAIN["MainWindow.axaml\n(5 Tab nghiệp vụ + Bộ lọc đa chiều + DataGrid)"]
+        UI_EDIT["ReportEditWindow.axaml\n(Bảng nhập liệu / Tổng hợp chỉ tiêu)"]
+        UI_DIALOGS["Hộp thoại chức năng\n(CheckAssignedUnits, SubmitToLeader, RejectReport, v.v.)"]
+
+        VM_MAIN["MainViewModel\n(ReportList, NotificationCenter, Navigation)"]
+        VM_EDIT["ReportEditViewModel\n(Undo/Redo, Snapshot, Layout)"]
+        VM_LOGIN["LoginViewModel\n(Quản lý tài khoản & Tự động đăng nhập)"]
+
+        subgraph "Tầng Dịch Vụ Nghiệp Vụ (Services)"
+            SVC_AUTH["AuthService & CredentialFileCodec\n(Xác thực & Mã hóa DPAPI)"]
+            SVC_CATALOG["ReportCatalogService\n(Tải danh sách 5 Tab)"]
+            SVC_SCHEMA["ReportSchemaService\n(Cấu hình cột động)"]
+            SVC_IND_R["IndicatorReadService\n(Đọc chỉ tiêu & kỳ trước)"]
+            SVC_IND_W["IndicatorWriteService\n(Lưu & Xóa chỉ tiêu)"]
+            SVC_WORKFLOW["ReportWorkflowService\n(Trình, Gửi, Duyệt, Từ chối, Đính chính)"]
+            SVC_AGG["ReportAggregationService\n(Tổng hợp số liệu đa đơn vị)"]
+            SVC_ORG["ReportOrganizationService\n(Kiểm tra đơn vị nộp báo cáo)"]
+            SVC_NOTIF["NotificationService\n(ADM023 Notification Center)"]
+            SVC_EXCEL["ReportExcelExporter, Importer, Comparer, Archive\n(Xử lý Excel & ZIP)"]
+            SVC_CLIPBOARD["ReportClipboard\n(Sao chép / Dán TSV chuẩn Excel)"]
+            SVC_UPDATE["UpdateService\n(Cập nhật ứng dụng tự động)"]
+        end
+
+        subgraph "Tầng Mạng & Kết Nối"
+            HTTP["IocHttp\n(SocketsHttpHandler Connection Pool)"]
+            RESP["IocResponse & IocSaveResponse\n(Phân tích JSON & Bắt lỗi hết phiên)"]
+        end
+
+        UI_MAIN <--> VM_MAIN
+        UI_EDIT <--> VM_EDIT
+        UI_DIALOGS <--> VM_MAIN
+        UI_DIALOGS <--> VM_EDIT
+
+        VM_MAIN --> SVC_CATALOG
+        VM_MAIN --> SVC_WORKFLOW
+        VM_MAIN --> SVC_NOTIF
+        VM_EDIT --> SVC_IND_R
+        VM_EDIT --> SVC_IND_W
+        VM_EDIT --> SVC_AGG
+        VM_EDIT --> SVC_ORG
+        VM_EDIT --> SVC_EXCEL
+        VM_LOGIN --> SVC_AUTH
         
-        UI <--> VM
-        VM --> SVC
-        SVC --> STORE
-        SVC <--> IOC
-        SVC <--> AUTH
-    end
-
-    subgraph "Phân Hệ Admin & Cơ Sở Dữ Liệu (Bổ trợ)"
-        VSRTOOL["VSRtool (Avalonia Admin Suite)"]
-        PG["PostgreSQL (localhost:5432 - vsr.ctktxh_chitieu)"]
-        EXCEL["CT_CHITIEU.xls (369 chỉ tiêu KTXH)"]
-        PY["nhap_bao_cao_log_in.py (Auto-fill Data from Excel)"]
+        SVC_CATALOG --> HTTP
+        SVC_IND_R --> HTTP
+        SVC_IND_W --> HTTP
+        SVC_WORKFLOW --> HTTP
+        SVC_AGG --> HTTP
+        SVC_ORG --> HTTP
+        SVC_NOTIF --> HTTP
         
-        PG <--> EXCEL
-        PG -.-> VSRTOOL
-        PG -.-> VM
+        HTTP <--> IOC
+        SVC_AUTH <--> AUTH_SERV
+        SVC_WORKFLOW -.-> SMS_SERV
     end
 ```
 
 ---
 
-## 2. Cấu trúc Thư mục & Chi tiết Thành phần Codebase
+## 2. Cấu Trúc Thư Mục & Thành Phần Codebase
+
+Toàn bộ mã nguồn được tổ chức theo kiến trúc phân tách trách nhiệm rõ ràng (Separation of Concerns), loại bỏ mã dư thừa và các phụ thuộc không còn sử dụng:
 
 ```
-d:\VSR\VSR\VSR\
-├── VSR.csproj                      # Cấu hình project .NET 10 & các NuGet package Avalonia 12.1.0
-├── App.axaml / App.axaml.cs        # Theme Fluent, nạp DataGrid Fluent Style, vòng đời App
-├── MainWindow.axaml / .cs          # Giao diện chính (Sidebar Menu 5 mục + Searchable Dropdown + DataGrid)
-├── Program.cs                      # Điểm vào chính của ứng dụng (Main Entry Point)
-├── app.manifest                    # Manifest cấu hình DPI-awareness & Windows Compatibility
-├── Models/                         # Đối tượng dữ liệu (Data Transfer Objects)
-│   ├── AccountCredential.cs        # Thông tin tài khoản lưu trữ (Username, Password, ApiUrl, UnitName)
-│   ├── AuthSession.cs              # Phiên đăng nhập (Cookie, UUID, UserID, OrgID, TenantID)
-│   ├── ReportItem.cs               # Chuẩn hóa Trạng thái, DateSortKey (yyyyMMddHHmmss), Badge màu
-│   └── RestServicePayload.cs       # Cấu trúc payload JSON gửi tới /ioc/RestService
-├── Services/                       # Tầng dịch vụ kết nối mạng & Xử lý nghiệp vụ
-│   ├── AuthService.cs              # Bypass Captcha RealPerson, đăng nhập, trích xuất UUID phiên
-│   └── ReportService.cs            # Gọi các thủ tục IOC (FNC002, FNC010, FNC006, FNC003)
-└── ViewModels/                     # Tầng điều khiển giao diện (MVVM Pattern)
-    ├── ViewModelBase.cs            # Lớp cơ sở cài đặt INotifyPropertyChanged & SetProperty
-    ├── LoginViewModel.cs           # Quản lý Form đăng nhập, danh sách tài khoản mẫu, tự động đăng nhập
-    └── MainViewModel.cs            # Điều khiển 5 Tab Sidebar, lọc đa chiều, xử lý đính chính/từ chối hàng loạt
-```
-
----
-
-## 3. Kiến trúc Menu & Các Tính Năng Giao Diện Cốt Lõi
-
-### 3.1. Menu Điều Hướng Bên Trái (Left Sidebar Navigation)
-Giao diện ứng dụng được thiết kế theo cấu trúc điều hướng chuẩn của IOC Hà Tĩnh với thanh menu phân loại bên trái gồm 5 mục chính:
-
-1. ✏️ **Nhập báo cáo số liệu (`SelectedNavIndex = 0`)**:
-   * **Nguồn dữ liệu**: Truy vấn qua thủ tục `FNC002_S107_1` (`fcode: "FNC002"`).
-   * **Các trạng thái**:
-     * `Đang nhập liệu` / `Đã giao` / `Đang nhập liệu/tổng hợp` (Status 1, 1.0).
-     * `Bị từ chối / Trả lại` / `Yêu cầu nhập lại` (Status 5, 5.0).
-     * `Yêu cầu đính chính` / `Hủy duyệt để đính chính` (Status 6, 7, 8).
-   * **Badge đếm số lượng**: `{InputReportsCount}`.
-   * **Màu sắc chỉ báo**: Viền cam đậm `#EA580C`, nền sáng `#FFF7ED`.
-
-2. 🚀 **Gửi báo cáo (`SelectedNavIndex = 1`)**:
-   * **Nguồn dữ liệu**: Truy vấn qua thủ tục `FNC010_S22_2` (`fcode: "FNC010"`).
-   * **Các trạng thái**:
-     * `Đã trình lãnh đạo` (Status 2, 2.0).
-     * `Lãnh đạo đã duyệt` / `Đã gửi cấp trên` / `Đã gửi Tỉnh` (Status 3, 3.0).
-     * `Đã phê duyệt` / `Đơn vị giao đã phê duyệt` (Status 4, 4.0).
-   * **Badge đếm số lượng**: `{SubmitReportsCount}`.
-   * **Màu sắc chỉ báo**: Viền xanh dương đậm `#1E40AF`, nền sáng `#EFF6FF`.
-   * **Cột Ngày kết thúc**: Giữ nguyên tiêu đề **"Ngày kết thúc"** (hạn nộp báo cáo).
-
-3. 📊 **Theo dõi trạng thái báo cáo (`SelectedNavIndex = 2`)**:
-   * **Nguồn dữ liệu**: Truy vấn qua thủ tục `FNC010_S24` (`fcode: "FNC010"`).
-   * **Các trạng thái**: `Báo cáo đã được gửi` (Status 3), `Báo cáo đã được duyệt` (Status 4).
-   * **Badge đếm số lượng**: `{TrackingReportsCount}`.
-   * **Cột Ngày duyệt**: Thay thế cột "Ngày kết thúc" bằng tiêu đề **"Ngày duyệt"**.
-     * Nếu trạng thái là **Báo cáo đã gửi**: để trống.
-     * Nếu trạng thái là **Báo cáo đã được duyệt**: hiển thị thời điểm báo cáo được duyệt (`ApprovedDate`).
-
-4. 🛡️ **Duyệt báo cáo (`SelectedNavIndex = 3`)**:
-   * **Nguồn dữ liệu**: Truy vấn qua thủ tục `FNC010_S20` (`fcode: "FNC010"`).
-   * **Các trạng thái**: `Báo cáo đã gửi & Yêu cầu đính chính` (Status 3, Status 4 khi có yêu cầu đính chính), `Báo cáo đã được duyệt` (Status 4).
-   * **Badge đếm số lượng**: `{ApprovalReportsCount}`.
-   * **Cột Ngày duyệt**: Thay thế cột "Ngày kết thúc" bằng tiêu đề **"Ngày duyệt"**.
-     * Nếu trạng thái là **Báo cáo đã gửi**: để trống.
-     * Nếu trạng thái là **Báo cáo đã được duyệt**: hiển thị thời điểm báo cáo được duyệt (`ApprovedDate`).
-     * **Quy tắc sắp xếp (DateSortKey)**: Sắp xếp theo khóa số học chuẩn `yyyyMMdd` (thay vì so sánh chuỗi ký tự thông thường), đảm bảo định dạng ngày Việt Nam `dd/MM/yyyy` luôn được sắp xếp theo đúng trình tự thời gian từ cũ đến mới hoặc ngược lại.
-   * **Nút "Duyệt nhiều yêu cầu đính chính"**:
-     * Hiển thị trên thanh tiêu đề của phân hệ **Duyệt báo cáo** (màu cam `#D97706`, icon 📝), nằm cạnh nút *Duyệt nhiều báo cáo*.
-     * Huy hiệu (Badge) trên nút **chỉ đếm số lượng các báo cáo đang được tích chọn có cờ yêu cầu đính chính** (`CorrectionReq > 0`).
-     * Khi nhấn nút, hộp thoại hiển thị danh sách các báo cáo có yêu cầu đính chính kèm 2 lựa chọn:
-       - **Đồng ý**: Trả lại báo cáo cho đơn vị cấp dưới để mở quyền sửa số liệu (`StateId = 6`), báo cáo được xóa khỏi danh sách duyệt.
-       - **Không đồng ý**: Giữ nguyên trạng thái `Báo cáo đã được duyệt` (`StateId = 4`), gỡ bỏ cờ yêu cầu đính chính.
-     * Cơ chế xử lý song song đa luồng tối ưu (chỉ mất ~1-2 giây hoàn tất cho toàn bộ danh sách).
-
-5. ⚡ **Tổng hợp báo cáo (`SelectedNavIndex = 4`)**:
-   * **Nguồn dữ liệu**: Truy vấn qua thủ tục `FNC002_S08` (`fcode: "FNC002"`).
-   * **Badge đếm số lượng**: `{AggregateReportsCount}`.
-   * **Cột Ngày kết thúc**: Giữ nguyên tiêu đề **"Ngày kết thúc"** (hạn nộp báo cáo, sắp xếp chuẩn theo `DateSortKey`).
-
----
-
-## 4. Tầng Dịch vụ & Hai Thủ Tục Stored Procedure Truy Vấn Báo Cáo
-
-Hệ thống IOC chia tách rõ ràng 2 endpoint/stored procedure cho 2 giai đoạn vòng đời báo cáo:
-
-| Mục / Phân hệ | Stored Procedure | Fcode | Option quan trọng | Đối tượng & Nghiệp vụ |
-| :--- | :--- | :---: | :--- | :--- |
-| **Nhập báo cáo số liệu** | `FNC002_S107_1` | `FNC002` | `[0]=Tenant`, `[7]=Org`, `[8]=7`, `[13]=User` | Lấy danh sách hộp thư các biểu mẫu đang ở trạng thái nhập liệu (State 1) hoặc bị từ chối (State 5). |
-| **Gửi báo cáo** | `FNC010_S22_2` | `FNC010` | `[0]=Org`, `[11]=Tenant`, `[18]=Tenant`, `[19]=User` | Lấy danh sách các biểu mẫu đã trình lên lãnh đạo (State 2) hoặc lãnh đạo đã duyệt / gửi tỉnh (State 3). |
-
----
-
-## 5. Bảng Mã Trạng Thái & Quy Chuẩn Màu Sắc Badge
-
-| Mã Status | Tên trạng thái hiển thị | Phân nhóm Tab | Màu nền Badge | Màu chữ Badge |
-| :---: | :--- | :---: | :--- | :--- |
-| **`1`** | **Đang nhập liệu** | ✏️ Nhập báo cáo số liệu | `#E0F2FE` (Xanh nhạt) | `#0369A1` (Xanh đậm) |
-| **`5`** | **Bị từ chối / Trả lại** | ✏️ Nhập báo cáo số liệu | `#FEE2E2` (Đỏ nhạt) | `#B91C1C` (Đỏ đậm) |
-| **`6`, `7`** | **Yêu cầu đính chính** | ✏️ Nhập báo cáo số liệu | `#FEE2E2` (Đỏ nhạt) | `#B91C1C` (Đỏ đậm) |
-| **`2`** | **Đã trình lãnh đạo** | 🚀 Gửi báo cáo | `#FEF3C7` (Vàng nhạt) | `#B45309` (Nâu vàng) |
-| **`3`** | **Lãnh đạo đã duyệt** | 🚀 Gửi báo cáo | `#DCFCE7` (Xanh lá nhạt) | `#15803D` (Xanh lá đậm) |
-| **`4`** | **Đã phê duyệt** | 🚀 Gửi báo cáo | `#DCFCE7` (Xanh lá nhạt) | `#15803D` (Xanh lá đậm) |
-
----
-
-## 6. Tính Năng Chỉnh Sửa Từng Báo Cáo (Icon Cây Bút ✏️ & Luồng FNC003)
-
-Tại mỗi hàng báo cáo trong DataGrid, cột **Thao tác** trang bị nút bấm icon ✏️ (**Sửa**). Khi người dùng nhấn nút:
-
-1. **Khởi tạo & Nạp Cây Chỉ Tiêu**:
-   * Gọi `FNC003_P03` với `["FNC003_P03", obj_id, 0]` để lấy `ATTR_ID` (mặc định `953157`) và `TOP_IND_ID` (mặc định `5924953`).
-   * Tự động xác định `submit_type` (Tháng = 2, Quý = 3, Năm = 4, Ngày = 5, Tuần = 6, 6 Tháng = 8) và tính toán chu kỳ trước `pre_time_id`.
-   * Gọi `FNC003_P105` với tham số chuỗi:
-     ```
-     {tenant_id}${obj_id}${attr_id}${top_ind_id}${org_id}${period_id}${submit_type}${pre_time_id}
-     ```
-   * Parse toàn bộ cây chỉ tiêu vào giao diện `ReportEditWindow`, phân loại chỉ tiêu nhập liệu (`IndType == 1`) và nhóm danh mục (`IndType == 2`).
-
-2. **Lấy Chỉ Tiêu & Dữ Liệu Từ Kỳ Trước (`GetPrePeriodDataAsync`)**:
-   * Người dùng nhấn nút **`📥 Lấy chỉ tiêu và dữ liệu kỳ trước`**.
-   * Hệ thống tự động tính chu kỳ trước `pre_time_id` và truy vấn `FNC003_P105` của kỳ trước đó.
-   * Tự động gán giá trị của các chỉ tiêu tương ứng từ kỳ trước sang kỳ hiện tại theo mã chỉ tiêu (`IndCode`) và tên chỉ tiêu (`IndName`).
-
-3. **Cấu Trúc Cột Động & Ẩn Hiện Theo Chuẩn Web IOC**:
-   * **Ẩn cột Mã chỉ tiêu** (`IND_CODE`): Ẩn hoàn toàn khỏi bảng nhập liệu như trên giao diện Web IOC.
-   * **Cột STT** (`SttDisplay`): Hiển thị chỉ mục/số thứ tự phân cấp (`+`, `VII`, `3`, `4.1`...).
-   * **Cột Tên chỉ tiêu** & **Đơn vị tính**.
-   * **Cột Giá trị** (`Value`): Ô nhập liệu số thực cho chỉ tiêu lá; hiển thị dấu gạch ngang `-` căn giữa cho các nhóm chỉ tiêu.
-   * **Cột Giá trị TB cả nước** (`AvgNationalVal`) & **Ngưỡng cảnh báo** (`WarningThreshold`): Hiển thị số liệu thuộc tính hoặc dấu `-` nếu trống.
-
-4. **Hỗ Trợ Copy - Paste Trực Tiếp Từ Excel (Khớp 1-1 Từng Dòng Theo Chiều Dọc)**:
-   * Cho phép sao chép nhiều ô trong Excel (ví dụ 3 ô `1`, `2`, `3`) và nhấn **Ctrl+V** tại dòng chỉ tiêu mong muốn.
-   * Tool tự động phân tích dòng mới (`\n`, `\r\n`) và gán lần lượt theo thứ tự 1-1 với các dòng của bảng.
-   * Dòng không được ghi (nhóm chỉ tiêu) vẫn tiêu thụ 1 dòng của Excel mà không ghi dữ liệu, đảm bảo kết quả dán là `1`, `-`, `3` chính xác theo chiều dọc.
-
-5. **Định Dạng Số Thực Chuẩn Việt Nam & Kiểm Soát Kiểu Dữ Liệu**:
-   * Tự động thêm dấu phân cách hàng nghìn `.` và phân cách thập phân `,` (ví dụ `1234` $\rightarrow$ `1.234`, `1234567,89` $\rightarrow$ `1.234.567,89`).
-   * Tự động trích xuất toàn bộ dữ liệu có sẵn từ server (`FNC003_P105`) qua các thuộc tính động `C{ATTR_ID}`, `ATTR_INFO`, `VAL_0`, `VAL`...
-   * Khi gửi lưu lên server qua `FNC003_P220`, bỏ dấu phân cách hàng nghìn và chuẩn hóa dấu thập phân thành `.` trong trường chuỗi `ATTR_VAL` (ví dụ `1.234,567` → `1234.567`). Khi nhận dữ liệu từ IOC, `.` luôn được hiểu là dấu thập phân và giao diện đổi lại thành `,`.
-
-6. **Lưu Số Liệu Lên Hệ Thống IOC (`FNC003_P220`)**:
-   * Đóng gói mảng `obj_save` chuẩn cấu trúc JSON.
-   * Gửi lệnh `ajaxCALL_SP_S` với thủ tục `FNC003_P220`:
-     ```
-     {tenant_id}${org_id}${period_id}${obj_id}${json_obj_save}$1${top_ind_id}
-     ```
-   * Kiểm tra phản hồi `MSG_CODE == "1"` và hiển thị thông báo thành công.
-
----
-
-## 7. Các Tính Năng Mới Cập Nhật (Dynamic Aggregation & Tracking)
-
-### 7.1. Quản Lý & Kiểm Tra Đơn Vị Gửi Báo Cáo
-- Tích hợp cửa sổ **Kiểm tra đơn vị gửi báo cáo** (`CheckAssignedUnitsDialog`).
-- **Ưu tiên 1:** Đọc trạng thái trực tiếp từ API `FNC006_S200` (`fcode: FNC006`) — API chuyên biệt trả về danh sách toàn bộ đơn vị được giao kèm trạng thái nộp và ngày gửi theo từng biểu mẫu / kỳ báo cáo cụ thể.
-- **Fallback:** Nếu `FNC006_S200` không trả về dữ liệu, hệ thống tự động fallback về `FNC002_S08` kết hợp `ws_recvMsgServlet` (hàm `getReport`) để tra cứu trạng thái.
-- Bảng danh sách trạng thái thông minh phân loại rõ: "Đã giao", "Đang nhập liệu/tổng hợp", "Đã nộp báo cáo", "Báo cáo đã được duyệt cấp đơn vị giao", "Báo cáo bị từ chối", "Báo cáo cần đính chính"...
-- Tính năng xuất dữ liệu danh sách tiến độ ra file `.csv`.
-
-### 7.2. Tổng Hợp Số Liệu Báo Cáo Tự Động (2 Chế Độ Tổng Hợp)
-- Nằm tại **Tab 5 (Tổng hợp báo cáo)** và trong màn hình chỉnh sửa biểu mẫu tổng hợp (`ReportEditWindow`), hỗ trợ 2 nút chức năng chuyên biệt:
-  1. ⚡ **Tổng hợp báo cáo đã duyệt**: Chỉ quét và lấy số liệu từ các đơn vị có trạng thái **Đã duyệt** (`STATUS == 4` / `Báo cáo đã được duyệt cấp đơn vị giao`).
-  2. ⚡ **Tổng hợp tất cả báo cáo**: Quét và lấy số liệu từ **tất cả các đơn vị đã thao tác** (Status 2: Đã trình, Status 3: Đã gửi, Status 4: Đã duyệt, Status 5: Bị từ chối, Status 6: Yêu cầu đính chính, Status 7: Đang nhập), **ngoại trừ trạng thái 'Đã giao' (`STATUS == 1` / Chưa gửi)**.
-- **Trích xuất dữ liệu trực tiếp qua Stored Procedure của IOC (`FNC006_S200` + `FNC003_P03` + `FNC003_P105`)**: Không dùng API tổng hợp có sẵn của Frontend (vì Frontend tự ép các ô trống/null thành 0).
-- **Bảo toàn giá trị Null (Rỗng):** Nếu tất cả các đơn vị được chọn đều có giá trị null/rỗng cho một chỉ tiêu, kết quả trên bảng tổng hợp **giữ nguyên null/rỗng**, tuyệt đối không tự động điền `0`.
-- **Hỗ trợ đầy đủ các phép toán tổng hợp & công thức:** 
-  - Tính toán theo thuộc tính chỉ tiêu (`IND_TYPE == "4"`: Trung bình cộng `AVG`, `IND_TYPE == "5"`: Lớn nhất `MAX`, `IND_TYPE == "6"`: Nhỏ nhất `MIN`, `IND_TYPE == "3"` hoặc `"1"`: Tổng `SUM`).
-  - Tự động đánh giá các công thức `FORMULA` (từ `FNC003_S202`).
-  - Tự động tính toán tổng phân cấp cây cha - con qua `RecalculateParentSums`.
-- Tính năng **Tổng hợp hàng loạt** (`BatchAggregateReportsAsync`) cho phép quét song song (multi-threading) nhiều báo cáo cùng lúc và đẩy toàn bộ lên IOC qua lệnh `FNC003_P220`.
-
-### 7.3. Cấu Trúc Động (Zero-Hardcode & Dynamic Mapping)
-- Tách rời cấu hình API và ánh xạ (mapping) thông qua lớp `IocApiConfig`.
-- Toàn bộ mã nguồn đã được làm sạch, **loại bỏ 100% dữ liệu fix cứng (hardcoded mock data)**. Trạng thái, mã cơ quan (Org ID, Org Code), đường dẫn ổ đĩa cục bộ, hay Fallback tĩnh đều được thay bằng cơ chế động.
-- Header tên cơ quan khi **Xuất Excel** được lấy linh hoạt theo phiên đăng nhập (`Session.UnitName`) hoặc đơn vị tạo báo cáo (`SenderOrgName`), mang lại sự cá nhân hóa chính xác.
-
----
-
-## 8. API `FNC006_S200` — Kiểm Tra Đơn Vị Gửi Báo Cáo
-
-> **Tham chiếu:** [`payloads_restservice.json`](file:///d:/VSR/VSR/payloads_restservice.json) — entry `id: 1`, `spName: "FNC006_S200"`
-
-### 8.1. Cấu Trúc Request Payload
-
-```json
-POST https://baocao.hatinh.gov.vn/ioc/RestService
-Content-Type: application/json
-
-{
-  "func": "ajaxExecuteQueryO",
-  "params": ["", "FNC006_S200", null],
-  "options": [
-    { "name": "[0]", "value": "{TenantId}" },
-    { "name": "[1]", "value": "{TenantId}" },
-    { "name": "[2]", "value": "{TenantId}" },
-    { "name": "[3]", "value": ",{ObjId}," },
-    { "name": "[4]", "value": "{OrgId}" },
-    { "name": "[5]", "value": "{TimeId}" },
-    { "name": "[6]", "value": "" }
-  ],
-  "fcode": "FNC006",
-  "uuid": "{session.Uuid}"
-}
-```
-
-### 8.2. Bảng Options
-
-| Option | Giá trị | Mô tả |
-| :---: | :--- | :--- |
-| `[0]` | `TenantId` (ví dụ `85`) | Mã tenant hệ thống IOC |
-| `[1]` | `TenantId` | Mã tenant (lặp lại) |
-| `[2]` | `TenantId` | Mã tenant (lặp lại) |
-| `[3]` | `,{ObjId},` (ví dụ `,10634850,`) | Mã biểu mẫu báo cáo (OBJ_ID) dạng `,id,` |
-| `[4]` | `OrgId` (ví dụ `3105323`) | Mã đơn vị của người dùng đang đăng nhập |
-| `[5]` | `TimeId` (ví dụ `202608`) | Kỳ báo cáo (Period ID) |
-| `[6]` | `""` | Tham số dự phòng, để trống |
-
-### 8.3. Cấu Trúc Response
-
-Mỗi phần tử trong mảng kết quả trả về:
-
-```json
-{
-  "STT":        1,
-  "OBJ_ID":     10634850,
-  "ORG_ID":     23300992,
-  "TITLE":      "Ban Quản lý Khu kinh tế tỉnh",
-  "STATUS":     4,
-  "STATUS_STR": "Báo cáo đã được duyệt cấp đơn vị giao",
-  "SND_DATE":   "09/09/2026"
-}
-```
-
-| Field | Kiểu | Mô tả |
-| :--- | :---: | :--- |
-| `STT` | `int` | Số thứ tự |
-| `OBJ_ID` | `int` | Mã biểu mẫu báo cáo |
-| `ORG_ID` | `int` | Mã đơn vị (`→ AssignedUnitStatus.OrgId`) |
-| `TITLE` | `string` | Tên đơn vị (`→ AssignedUnitStatus.UnitName`) |
-| `STATUS` | `int` | Mã trạng thái số |
-| `STATUS_STR` | `string` | Tên trạng thái (`→ AssignedUnitStatus.StatusStr`) |
-| `SND_DATE` | `string` | Ngày gửi báo cáo `dd/MM/yyyy` (`→ AssignedUnitStatus.SubmitDate`) |
-
-### 8.4. Bảng Mã Trạng Thái STATUS
-
-| Mã `STATUS` | `STATUS_STR` | Ý nghĩa |
-| :---: | :--- | :--- |
-| `1` | Đã giao | Đơn vị chưa nộp báo cáo |
-| `2` | Đã trình lãnh đạo | Đơn vị đã trình nhưng chưa gửi tỉnh |
-| `3` | Lãnh đạo đã duyệt | Lãnh đạo nội bộ đã phê duyệt |
-| `4` | Báo cáo đã được duyệt cấp đơn vị giao | Đơn vị giao (tỉnh) đã duyệt |
-| `5` | Báo cáo bị từ chối cấp đơn vị giao | Bị trả lại |
-| `6` | Báo cáo cần đính chính | Yêu cầu sửa lại số liệu |
-
-### 8.5. Vị Trí Triển Khai Trong Code
-
-| Lớp | Method | Vai trò |
-| :--- | :--- | :--- |
-| [`ReportService.cs`](file:///d:/VSR/VSR/VSR/Services/ReportService.cs) | `GetUnitsSendingStatusViaFNC006Async()` | Gọi API `FNC006_S200`, map response → `List<AssignedUnitStatus>` |
-| [`ReportService.cs`](file:///d:/VSR/VSR/VSR/Services/ReportService.cs) | `GetAssignedUnitsStatusAsync()` | Orchestrator: ưu tiên FNC006_S200, fallback FNC002_S08 |
-| [`ReportEditViewModel.cs`](file:///d:/VSR/VSR/VSR/ViewModels/ReportEditViewModel.cs) | `GetAssignedUnitsStatusAsync()` | Gọi service từ ViewModel |
-| [`ReportEditWindow.axaml.cs`](file:///d:/VSR/VSR/VSR/Views/ReportEditWindow.axaml.cs) | `OnCheckUnitsClick()` | Handler nút 🏢 Kiểm tra đơn vị |
-| [`CheckAssignedUnitsDialog.axaml`](file:///d:/VSR/VSR/VSR/Views/CheckAssignedUnitsDialog.axaml) | — | Dialog hiển thị bảng kết quả (4 cột: STT, Đơn vị, Ngày gửi, Trạng thái) |
-
-### 8.6. Luồng Gọi API Khi Nhấn Nút "Kiểm Tra Đơn Vị Gửi Báo Cáo"
-
-```
-[Nút 🏢 Kiểm tra đơn vị gửi báo cáo]
-    ↓
-OnCheckUnitsClick (ReportEditWindow.axaml.cs)
-    ↓
-ViewModel.GetAssignedUnitsStatusAsync()
-    ↓
-ReportService.GetAssignedUnitsStatusAsync(session, report)
-    ├─► [Ưu tiên] GetUnitsSendingStatusViaFNC006Async()
-    │       POST /ioc/RestService  { func: "ajaxExecuteQueryO", params: ["","FNC006_S200",null], fcode: "FNC006", ... }
-    │       ← [STT, OBJ_ID, ORG_ID, TITLE, STATUS, STATUS_STR, SND_DATE]
-    │       → List<AssignedUnitStatus>  (trả về ngay nếu có dữ liệu)
-    │
-    └─► [Fallback] FNC002_S08 + ws_recvMsgServlet getReport  (nếu FNC006_S200 rỗng)
-    ↓
-CheckAssignedUnitsDialog (hiển thị danh sách đơn vị + trạng thái + ngày gửi)
+d:\VSR\VSR\
+├── VSR/
+│   ├── VSR.csproj                      # Cấu hình project .NET 10, nullable, build output
+│   ├── App.axaml / App.axaml.cs        # Nạp Fluent Theme, DataGrid Fluent Style, khởi chạy ứng dụng
+│   ├── MainWindow.axaml / .cs          # Cửa sổ chính: 5 Tab Sidebar, bộ lọc đa chiều, danh sách báo cáo
+│   ├── Program.cs                      # Điểm khởi chạy (Main Entry Point)
+│   ├── app.manifest                    # Manifest cấu hình DPI-awareness & Windows Compatibility
+│   ├── config.json                     # Danh mục mã báo cáo, đơn vị, chu kỳ tham chiếu
+│   ├── ioc_fields_config.json          # Ánh xạ tên trường dữ liệu động IOC
+│   ├── payloads_restservice.json       # Tài liệu tham khảo cấu trúc request RestService
+│   │
+│   ├── Models/                         # Đối tượng dữ liệu (Data Transfer Objects & Entities)
+│   │   ├── AccountCredential.cs        # Thông tin tài khoản lưu trữ (Username, DPAPI ProtectedPassword, UnitName)
+│   │   ├── AssignedUnitStatus.cs       # Trạng thái nộp báo cáo của đơn vị cấp dưới (FNC006_S200)
+│   │   ├── AuthSession.cs              # Thông tin phiên đăng nhập (CookieString, UUID, UserID, OrgID, TenantID)
+│   │   ├── ColumnHeaderInfo.cs         # Cấu hình cột số liệu động (FldCode, HeaderName, ColumnWidth, IsString)
+│   │   ├── IndicatorItem.cs            # Dòng chỉ tiêu trong bảng (STT, Mã, Tên, ĐVT, Cột động, Màu so sánh)
+│   │   ├── NotificationItem.cs         # Dữ liệu thông báo hệ thống ADM023
+│   │   ├── ReportItem.cs               # Báo cáo (Mã, Tên, Kỳ, Đơn vị, Trạng thái, DateSortKey, Badge)
+│   │   └── RestServicePayload.cs       # Cấu trúc JSON Request chuẩn gửi tới /ioc/RestService
+│   │
+│   ├── Services/                       # Tầng dịch vụ nghiệp vụ độc lập (Business Services)
+│   │   ├── AuthService.cs              # Đăng nhập, giải mã Captcha RealPerson, nạp danh sách tài khoản
+│   │   ├── CredentialFileCodec.cs      # Mã hóa/giải mã mật khẩu tài khoản qua Windows DPAPI (CurrentUser)
+│   │   ├── IocHttp.cs                  # Quản lý HttpClient dùng chung connection pool SocketsHttpHandler
+│   │   ├── IocResponse.cs              # Phân tích phản hồi RestService, chuẩn hóa ID, nhận diện hết phiên
+│   │   ├── NotificationService.cs      # Thực thi các API thông báo ADM023 và gửi thông báo tương tác SMS
+│   │   ├── NotificationReadCache.cs    # Bộ nhớ đệm danh sách thông báo đã đọc (chia sẻ request, cache 1 phút)
+│   │   ├── ReportCatalogService.cs     # Tải danh sách báo cáo cho 5 phân hệ (FNC002, FNC010)
+│   │   ├── ReportSchemaService.cs      # Đọc cấu hình cột động và độ rộng cột (FNC003_S13, S315/S312)
+│   │   ├── IndicatorReadService.cs     # Đọc cấu trúc biểu mẫu, công thức và dữ liệu chỉ tiêu (FNC003_P03/P105/S202)
+│   │   ├── IndicatorWriteService.cs    # Lưu số liệu (FNC003_P220), xóa chỉ tiêu (FNC003_P09), kiểm tra xung đột
+│   │   ├── ReportWorkflowService.cs    # Trình lãnh đạo, gửi báo cáo, duyệt, từ chối, yêu cầu đính chính
+│   │   ├── ReportAggregationService.cs # Quét số liệu từ các đơn vị và tổng hợp vào biểu mẫu
+│   │   ├── ReportOrganizationService.cs# Kiểm tra tiến độ nộp báo cáo của đơn vị cấp dưới qua FNC006_S200
+│   │   ├── IndicatorFormulaEngine.cs   # Tính toán công thức SUM/AVG/MAX/MIN và biểu thức FORMULA động
+│   │   ├── ReportMetadata.cs           # Xử lý chu kỳ (SubmitType, PreTimeId, PeriodSortKey)
+│   │   ├── ReportExcelImporter.cs      # Nhập dữ liệu từ Excel theo mã, tên chỉ tiêu hoặc vị trí
+│   │   ├── ReportExcelComparer.cs      # Đọc và đối soát dữ liệu báo cáo với file Excel theo tiêu chí
+│   │   ├── ReportExcelExporter.cs      # Xuất bảng báo cáo ra định dạng XLSX (ClosedXML) kèm cột Mã chỉ tiêu cha
+│   │   ├── ReportArchiveExporter.cs    # Đóng gói hàng loạt báo cáo thành file ZIP qua file tạm an toàn
+│   │   ├── ReportClipboard.cs          # Chuyển đổi dữ liệu ô sang TSV và lập danh sách thay đổi khi dán
+│   │   └── UpdateService.cs            # Kiểm tra phiên bản mới và tự động cập nhật phần mềm
+│   │
+│   ├── ViewModels/                     # Tầng điều khiển giao diện (MVVM Pattern)
+│   │   ├── ViewModelBase.cs            # Lớp cơ sở INotifyPropertyChanged & SetProperty
+│   │   ├── LoginViewModel.cs           # Quản lý form đăng nhập, gợi ý danh sách tài khoản
+│   │   ├── MainViewModel.cs            # Điều phối phiên đăng nhập, nạp tab, tìm kiếm và lọc đa chiều
+│   │   ├── ReportListViewModel.cs      # Quản lý danh sách báo cáo, mở rộng/thu gọn nhóm, chọn checkbox
+│   │   ├── NotificationCenterViewModel.cs # Quản lý tải thông báo, bộ lọc Chưa đọc/Đã đọc, huy hiệu badge
+│   │   ├── ReportNavigationViewModel.cs# Quản lý trạng thái hiển thị màu sắc, font chữ và tiêu đề của 5 Tab
+│   │   └── ReportEditViewModel.cs      # Quản lý dữ liệu bảng chỉ tiêu, Undo/Redo, bộ đếm ký tự, lưu số liệu
+│   │
+│   ├── Views/                          # Giao diện người dùng & Bộ điều khiển tương tác (Views & Controllers)
+│   │   ├── MainWindow.axaml / .cs      # Cửa sổ chính của ứng dụng
+│   │   ├── ReportEditWindow.axaml / .cs# Cửa sổ nhập liệu / tổng hợp số liệu
+│   │   ├── SingleReportActions.cs      # Điều phối các thao tác trên từng báo cáo đơn lẻ
+│   │   ├── BatchReportActions.cs       # Điều phối các thao tác xử lý hàng loạt trên nhiều báo cáo
+│   │   ├── ReportGridColumnBuilder.cs  # Khởi tạo cột động, ô nhập liệu, xử lý LostFocus, Format số/chuỗi
+│   │   ├── ReportGridInteraction.cs    # Quản lý focus, chọn vùng ô, điều hướng phím, cuộn chuột tự động
+│   │   ├── ReportGridCursors.cs        # Định nghĩa con trỏ chuột chữ thập (chọn ô) và chữ I (nhập liệu)
+│   │   ├── ReportCellCursorBehavior.cs # Đồng bộ con trỏ chuột cho 4 cột cố định và các cột động
+│   │   ├── ApproveCorrectionDialog.axaml/.cs  # Hộp thoại duyệt nhiều yêu cầu đính chính
+│   │   ├── CheckAssignedUnitsDialog.axaml/.cs # Hộp thoại kiểm tra tiến độ nộp báo cáo của các đơn vị
+│   │   ├── ConfirmDeleteAccountDialog.axaml/.cs # Hộp thoại xác nhận xóa tài khoản đã lưu
+│   │   ├── ExcelCompareConfigDialog.axaml/.cs # Hộp thoại cấu hình tiêu chí so sánh Excel
+│   │   ├── RejectReportDialog.axaml/.cs       # Hộp thoại nhập lý do từ chối báo cáo
+│   │   ├── RejectionReasonDialog.axaml/.cs    # Hộp thoại xem lý do từ chối / thông báo chi tiết
+│   │   ├── RequiredUpdateDialog.cs            # Hộp thoại thông báo bắt buộc cập nhật ứng dụng
+│   │   └── SubmitToLeaderDialog.axaml/.cs     # Hộp thoại nhập ý kiến trình lãnh đạo
+│   │
+│   └── Helpers/                        # Các lớp tiện ích hỗ trợ (Utilities & Codecs)
+│       ├── EditHistory.cs              # Quản lý lịch sử Undo / Redo cho bảng nhập liệu
+│       ├── IndicatorRowLayout.cs       # Ước lượng chiều cao dòng tự động cho cột chuỗi và cột số
+│       ├── IndicatorSaveMerge.cs       # Hợp nhất dữ liệu mới từ máy chủ và phát hiện xung đột khi lưu
+│       ├── IndicatorSnapshotIndex.cs   # Lưu trữ và đối chiếu snapshot giá trị chỉ tiêu cũ/mới an toàn
+│       ├── IocConstants.cs             # Định nghĩa hằng số Stored Procedure, Fcode, Tên trường IOC
+│       ├── IocSaveResponse.cs          # Kiểm tra tính hợp lệ của phản hồi lưu số liệu (MSG_CODE = 1)
+│       ├── LatestRequest.cs            # Quản lý phiên truy vấn để hủy bỏ các kết quả cũ đến sau
+│       ├── NotificationIdentity.cs     # Chuẩn hóa khóa định danh và lọc các thông báo cũ trùng lặp
+│       ├── NotificationReportMatcher.cs# Đối chiếu thông báo hệ thống với báo cáo tương ứng
+│       ├── NotificationRetention.cs    # Quy tắc giới hạn lịch sử 2 năm và điều kiện xóa thông báo cũ > 1 năm
+│       ├── ReportListBuilder.cs        # Lọc, phân loại, sắp xếp và tạo cấu trúc nhóm phân cấp cho DataGrid
+│       ├── ReportValueCodec.cs         # Chuẩn hóa và bảo toàn giá trị cột chuỗi / cột số khi đọc và lưu
+│       ├── ToastLifetime.cs            # Quản lý vòng đời thông báo góc màn hình, tự động hủy lượt cũ
+│       └── VietnameseNumberHelper.cs   # Định dạng số thực tiếng Việt, chuẩn hóa thập phân, kiểm tra đầu vào
+│
+└── Tests/
+    └── VSR.RegressionTests/            # Dự án kiểm tra hồi quy độc lập (44 Automated Tests)
+        ├── VSR.RegressionTests.csproj  # Cấu hình project test Console tích hợp Avalonia.Headless
+        ├── Program.cs                  # Bộ điều khiển chạy test, kiểm tra STT dòng mới và tổng hợp kết quả
+        ├── ReviewFixTests.cs           # Kiểm tra cột chuỗi, IocSaveResponse, DPAPI, HTTP Pool, Cookies
+        ├── CleanupTests.cs             # Kiểm tra ToastLifetime, Clipboard TSV, Phím Delete vùng ô, Excel Exporter, Lưu ZIP an toàn
+        ├── ArchitectureTests.cs        # Kiểm tra công thức SUM/AVG/MAX/MIN, Chu kỳ, Lọc danh mục, Undo/Redo
+        ├── OrganizationServiceTests.cs # Kiểm tra dịch vụ tra cứu đơn vị FNC006_S200 qua máy chủ Loopback
+        ├── NotificationRetentionTests.cs # Kiểm tra ranh giới thời gian 2 năm, điều kiện dọn dẹp và phân trang
+        ├── SaveMergeTests.cs           # Kiểm tra hợp nhất dữ liệu máy chủ, bảo toàn ô sửa và giải quyết xung đột
+        └── GridUiTests.cs              # Kiểm tra giao diện XAML Headless, dựng cột và con trỏ chuột
 ```
 
 ---
 
-## 9. Cơ Chế Sắp Xếp Thời Gian (DateSortKey), Duyệt/Từ Chối Hàng Loạt & Thủ Tục IOC
+## 3. Kiến Trúc 5 Phân Hệ Nghiệp Vụ Tại Cửa Sổ Chính (`MainWindow`)
 
-### 9.1. Cơ Chế Sắp Xếp Thời Gian Đa Cấp Chuẩn Xác (DateSortKey: yyyyMMddHHmmss)
-- **Vấn đề kỹ thuật**:
-  - `DataGrid` mặc định trong Avalonia thực hiện so sánh chuỗi ký tự theo thứ tự bảng chữ cái (Lexicographical order).
-  - Khi hiển thị định dạng ngày Việt Nam `dd/MM/yyyy` hoặc `dd/MM/yyyy HH:mm:ss`, ngày `01/12/2026` sẽ đứng trước `02/01/2026`, gây đảo lộn hoàn toàn dòng thời gian khi người dùng nhấn sắp xếp cột ngày tháng.
-- **Giải pháp `DateSortKey`**:
-  - Tại [`ReportItem.cs`](file:///d:/VSR/VSR/VSR/Models/ReportItem.cs), thuộc tính số nguyên lớn `DateSortKey` (`long`) tự động phân tích và chuyển đổi chuỗi ngày hiển thị sang khóa số nguyên 14 chữ số chuẩn dạng:
-    $$\text{DateSortKey} = (\text{yyyy} \times 10^4 + \text{MM} \times 10^2 + \text{dd}) \times 10^6 + (\text{HH} \times 10^4 + \text{mm} \times 10^2 + \text{ss})$$
-  - Ví dụ: `21/09/2026 07:30:15` $\rightarrow$ `20260921073015`.
-  - Nếu báo cáo chưa có ngày duyệt (chuỗi rỗng ở các báo cáo chưa được duyệt tại Tab 3 & 4), `DateSortKey` trả về `0`, đảm bảo luôn nằm ở đầu hoặc cuối bảng mà không gây lỗi phân tích cú pháp (`FormatException`).
-- **Ánh xạ XAML trên Giao diện**:
-  - Cột ngày trong DataGrid ([`MainWindow.axaml`](file:///d:/VSR/VSR/VSR/MainWindow.axaml)):
-    ```xml
-    <DataGridTextColumn Header="Ngày kết thúc" 
-                        Binding="{Binding DisplayDateColumn}" 
-                        SortMemberPath="DateSortKey" 
-                        Width="140"/>
-    ```
-  - Cột hiển thị văn bản theo `DisplayDateColumn` (thân thiện với người dùng), nhưng mọi thao tác sắp xếp (Sort) tăng dần/giảm dần được ủy quyền hoàn toàn cho `DateSortKey`.
-
-### 9.2. Tính Năng Xử Lý Hàng Loạt Yêu Cầu Đính Chính & Từ Chối Báo Cáo
-
-#### 1. Duyệt nhiều yêu cầu đính chính (`BatchProcessCorrectionRequestsAsync`)
-- **Vị trí**: Nút 📝 **"Duyệt nhiều yêu cầu đính chính"** (nền cam `#D97706`) hiển thị tại thanh công cụ Tab 4 (**Duyệt báo cáo**).
-- **Điều kiện hiển thị & Đếm chọn**:
-  - Tự động hiển thị khi đang ở Tab 4 và không chọn bộ lọc "Báo cáo đã được duyệt".
-  - Huy hiệu badge trên nút chỉ đếm số lượng báo cáo đang được tích chọn có cờ yêu cầu đính chính (`CorrectionReq > 0`).
-- **Quy trình xử lý 2 phương án**:
-  - Khi nhấn nút, hệ thống hiển thị danh sách biểu mẫu có yêu cầu đính chính và cung cấp 2 lựa chọn:
-    1. **Đồng ý đính chính**:
-       - Gọi thủ tục `FNC010_P23` với tham số `"{inputGrantId}$6${reason}${userId}"` (`State = 6`).
-       - Mở lại quyền chỉnh sửa số liệu cho đơn vị cấp dưới (chuyển về Tab 1 của đơn vị).
-       - Tự động xóa báo cáo khỏi danh sách duyệt của cấp trên qua `RemoveReport()`.
-    2. **Không đồng ý đính chính**:
-       - Gọi thủ tục `FNC010_P23` với tham số `"{inputGrantId}$4${reason}${userId}"` (`State = 4`).
-       - Giữ nguyên trạng thái đã duyệt, đồng thời gỡ bỏ cờ yêu cầu đính chính trên hệ thống.
-- **Tối ưu hóa hiệu năng**: Thực thi qua `Parallel.ForEachAsync` với mức song song `MaxDegreeOfParallelism = 5`, đảm bảo xử lý hàng chục biểu mẫu chỉ trong 1-2 giây.
-
-#### 2. Từ chối duyệt nhiều báo cáo (`RejectReportsAsync`)
-- **Vị trí**: Nút 🚫 **"Từ chối nhiều báo cáo"** (nền đỏ `#DC2626`) xuất hiện khi lọc theo "Báo cáo đã được duyệt".
-- **Cơ chế Stored Procedure**:
-  - Gọi thủ tục `FNC010_P19` gửi 1 payload duy nhất chứa mảng JSON các mã phân bổ:
-    ```
-    { "[{\"ID\":\"grantId1\"},{\"ID\":\"grantId2\"}]" }$8${reason}${userId}
-    ```
-  - **Cơ chế Fallback**: Nếu `FNC010_P19` không được hỗ trợ ở cấp tenant hiện tại, hệ thống tự động fallback duyệt lần lượt từng báo cáo qua `FNC010_P23` (`State = 8`).
-
-### 9.3. Quy Chuẩn Stored Procedure Trình Lãnh Đạo & Gửi Báo Cáo Chuẩn
-
-Hệ sinh thái IOC kiểm soát chu trình sống của báo cáo qua các stored procedure cốt lõi:
-
-| Giai đoạn / Tác vụ | Stored Procedure | Fcode | Chuỗi ParamStr | Trạng thái mới | Phân quyền tài khoản (Account Role) |
-| :--- | :---: | :---: | :--- | :---: | :--- |
-| **1. Trình lãnh đạo** | `FNC010_P23` / `FNC002_P09` | `FNC010` / `FNC002` | `{inputGrantId}$2${opinion}${userId}` | `State = 2`<br>(Đã trình lãnh đạo) | **Bắt buộc dùng tài khoản của Đơn vị / Sở** trực tiếp nhập liệu. Admin tỉnh không thể trình thay. |
-| **2. Gửi báo cáo / Phê duyệt nội bộ** | `FNC010_P19` / `FNC010_P23` | `FNC010` | `{jsonIds}$3$${userId}` | `State = 3`<br>(Báo cáo đã được gửi) | Tài khoản có thẩm quyền **Lãnh đạo Đơn vị / Sở** ký duyệt gửi lên Tỉnh. |
-| **3. Cấp trên phê duyệt** | `FNC010_P19` / `FNC010_P23` | `FNC010` | `{jsonIds}$4$${userId}` | `State = 4`<br>(Báo cáo đã được duyệt) | Tài khoản **Quản trị viên Tỉnh / Đơn vị giao báo cáo**. |
-| **4. Đồng ý đính chính** | `FNC010_P23` | `FNC010` | `{inputGrantId}$6${reason}${userId}` | `State = 6`<br>(Cần đính chính) | Quản trị viên cấp duyệt cho phép đơn vị sửa lại số liệu. |
-| **5. Từ chối báo cáo** | `FNC010_P19` / `FNC010_P23` | `FNC010` | `{jsonIds}$8${reason}${userId}` | `State = 8` / `5`<br>(Bị từ chối) | Quản trị viên cấp duyệt trả lại báo cáo kèm lý do từ chối. |
-
-> [!IMPORTANT]
-> **Về tài khoản phân quyền khi thao tác**:
-> - Để thực hiện **Trình lãnh đạo** thành công, phiên làm việc phải đăng nhập bằng tài khoản của chính đơn vị được giao báo cáo (ví dụ tài khoản Sở Thông tin & Truyền thông, Sở Tài chính...). Tài khoản Admin Tỉnh chỉ có thẩm quyền giao chỉ tiêu (`FNC001_P15H`), duyệt báo cáo (`State = 4`), hoặc từ chối (`State = 8`).
-> - Để tra cứu mã phân bổ toàn đơn vị phục vụ điều phối, hệ thống sử dụng thủ tục tra cứu chuyên dụng `FNC019_S12_V3`.
-
-### 9.4. Bộ Lọc Đơn Vị Báo Cáo Đa Chiều (Multi-Dimensional Org Filter)
-- Nhằm phục vụ công tác quản lý tập trung tại các Sở ngành hoặc cấp Tỉnh, ứng dụng trang bị bộ lọc **Đơn vị báo cáo** (`OrgFilters`, `SelectedOrgFilter`):
-  - Tự động phân tích danh sách dữ liệu trả về theo từng Tab để trích xuất danh sách các cơ quan gửi (`ReportOrgName` hoặc `OrgName`).
-  - Hỗ trợ lọc đồng thời đa tiêu chí: **Tab nghiệp vụ $\rightarrow$ Biểu mẫu báo cáo $\rightarrow$ Đơn vị báo cáo $\rightarrow$ Chu kỳ $\rightarrow$ Trạng thái**.
-
----
-
-## 10. Thiết Kế Bảng Nhập Liệu Chỉ Tiêu & Cột Thao Tác (ReportEditWindow)
-
-### 10.1. Cấu Trúc Bảng Dữ Liệu Chỉ Tiêu
-Cửa sổ chỉnh sửa & nhập liệu số liệu báo cáo ([`ReportEditWindow.axaml`](file:///d:/VSR/VSR/VSR/Views/ReportEditWindow.axaml)) hiển thị danh mục chỉ tiêu và các cột số liệu theo kỳ:
-- **Cột Tên chỉ tiêu (`colIndName`)**:
-  - Icon nhận diện cây thư mục: `📁` cho chỉ tiêu cha / nhóm chỉ tiêu (`IsHeader`), `🔹` cho chỉ tiêu lá ban đầu từ hệ thống (`IsNormalLeaf`).
-  - **Chỉ tiêu con được thêm vào (`IsSubInd`)**: **Hoàn toàn không dùng icon `🔹`**, ô nhập liệu văn bản (`TextBox`) kéo dãn toàn ô (`HorizontalAlignment="Stretch"`, `VerticalAlignment="Stretch"`, viền `#CBD5E1`, nền `#FFFFFF`, chữ `#1E40AF`), đồng nhất 100% phong cách với ô nhập số liệu bình thường ở cột thứ 4.
-- **Kích thước cột cố định tuyệt đối theo API (`FNC003_S101`)**:
-  - **Tuyệt đối không tự co dãn khi phóng to/maximize cửa sổ** (đã loại bỏ hoàn toàn `GridScrollViewer.SizeChanged` và `fittedNameWidth`).
-  - Độ rộng các cột được fix cứng theo cấu hình trả về từ API hoặc hằng số chuẩn:
-    - `colStt`: 65px.
-    - `colCode`: 180px.
-    - `colIndName`: Kích thước `ViewModel.NameColumnWidth` từ `FNC003_S101` (mặc định 400px nếu API chưa cấu hình hoặc $\le 50$).
-    - `colUnit`: 110px.
-    - `colAction`: 76px.
-    - Cột số liệu động (`BuildDynamicColumns`): Kích thước theo API `COL_WIDTH` (mặc định 140px).
-
-### 10.2. Điều Kiện Ẩn / Hiện Cột (Bắt Buộc)
-Các cột trong bảng tuân thủ nghiêm ngặt cờ cấu hình từ metadata API:
-- `IsSttColumnVisible`: Ẩn/hiện cột Số thứ tự.
-- `IsCodeColumnVisible`: Ẩn/hiện cột Mã chỉ tiêu.
-- `IsUnitColumnVisible`: Ẩn/hiện cột Đơn vị tính.
-- `IsActionColumnVisible`: Ẩn/hiện cột Thao tác (khi báo cáo ở trạng thái cho phép nhập liệu).
-
-### 10.3. Cột Thao Tác: Thêm / Xóa Dòng Chỉ Tiêu & Tự Động Đánh Mã
-Cột Thao tác (`colAction`) hỗ trợ chỉnh sửa cấu trúc bảng:
-- **Nút Thêm dòng `(+)`**:
-  - Xuất hiện trên tất cả các dòng (chỉ tiêu cha và chỉ tiêu con).
-  - Khi nhấn `(+)`, hệ thống gọi `AddSubIndicator(currentItem)`: chèn 1 dòng chỉ tiêu mới ngay bên dưới dòng hiện tại (`insertPos = AllIndicators.IndexOf(currentItem) + 1`).
-  - **Quy tắc sinh & cập nhật mã chỉ tiêu**: Lấy mã chỉ tiêu cha gốc `parentCode`. Toàn bộ các dòng con của nhóm cha được tự động duyệt lại từ trên xuống dưới và đánh lại tuần tự:
-    - Số thứ tự: `SttDisplay = 1, 2, 3... n`
-    - Mã chỉ tiêu: `IndCode = {parentCode}_1, {parentCode}_2, ... {parentCode}_n`
-    - Khi người dùng **chèn xen giữa** hai dòng con, dòng mới sẽ nhận mã và thứ tự tại vị trí đó, các dòng phía sau tự động tăng chỉ số tịnh tiến lên mà không làm đứt đoạn hay trùng lặp mã.
-- **Nút Xóa dòng `(🗑️)`**:
-  - Chỉ hiển thị cho các dòng con được tạo thêm (`IsSubInd == true`).
-  - Khi nhấn `🗑️`, gọi `DeleteSubIndicator(subItem)`: xóa dòng con khỏi danh sách và **tự động đánh lại toàn bộ `SttDisplay` cùng `IndCode`** cho các dòng con còn lại trong nhóm theo thứ tự liên tục `1, 2, ... k`.
-
-### 10.4. Tính Năng So Sánh Báo Cáo Với File Excel (`CompareExcel`)
-- Nút **`🔎 So sánh Excel`** (hoặc `Tắt so sánh`) trên thanh công cụ chế độ Nhập liệu.
-- **Chế độ kiểm tra chỉ đọc (Read-only)**:
-  - Cho phép chọn tệp Excel (`.xlsx`, `.xls`) để đối soát số liệu trực tiếp với bảng mà **không làm thay đổi hay ghi đè bất kỳ dữ liệu hiện tại nào**.
-  - Đọc file an toàn qua `FileShare.ReadWrite` và bộ nhớ memory stream (hoạt động ngay cả khi file Excel đang mở).
-  - Tự động nhận diện dòng tiêu đề (STT, Mã, Tên chỉ tiêu, ĐVT) và định vị các cột số liệu tương ứng.
-  - Tự động bỏ qua các hàng chú thích/nhóm không có dữ liệu số trong Excel.
-  - So sánh theo thứ tự dòng hiển thị từ trên xuống (`ReadExcelDifferencesInOrder`) hoặc đối chiếu theo mã/tên/STT (`ReadExcelDifferences`).
-- **Hiển thị trực quan sai khác**:
-  - Các ô có giá trị sai lệch giữa Excel và hệ thống được làm nổi bật với nền đỏ nhạt (`#FEE2E2`), viền đỏ (`#DC2626`).
-  - Tooltip hiển thị giá trị tương ứng trong file Excel khi rê chuột vào ô.
-  - Trong lúc đang so sánh, các nút Nhập liệu/Xuất/Lưu/Lấy kỳ trước tạm thời khóa an toàn để tránh ghi đè nhầm.
-
-### 10.5. Chọn & Sao Chép Vùng Ô Theo Khối Chữ Nhật (Cell Range Selection & Copy)
-- **Cơ chế chọn vùng ô dạng bảng tính Excel**:
-  - Bổ sung cơ chế chọn vùng ô (`_selectionAnchor`, `_selectionEnd`, `range-selected`) bằng thao tác nhấp - giữ - kéo chuột qua các ô dữ liệu.
-  - Vùng chọn được tô nền xanh dương nhạt (`#BFDBFE`) và viền xanh `#2563EB`.
-  - Phân biệt rõ giữa click chọn ô đơn lẻ để gõ số liệu và thao tác kéo chuột để chọn khối chữ nhật.
-- **Sao chép sang Excel chuẩn xác (Ctrl+C / Context Menu)**:
-  - Khi có khối vùng ô được chọn: Xuất đúng hình chữ nhật dữ liệu dạng TSV (Tab-separated values) vào Clipboard. Khi dán sang Excel, giữ nguyên 100% tọa độ hàng, cột và các ô trống.
-  - Khi chọn cả hàng: Sao chép toàn bộ các cột đang hiển thị của các dòng được chọn.
-
-### 10.6. Tính Năng Phóng To / Thu Nhỏ Bảng (DataGrid Zoom Control)
-- Thanh công cụ điều khiển Zoom tích hợp ở góc phải thanh Action Toolbar:
-  - Nút **`-`** (Thu nhỏ) và nút **`+`** (Phóng to) theo từng bước 10% (`ZoomStep = 0.10`).
-  - Thanh trượt `Slider` từ 50% đến 200%.
-  - Nút nhãn `100%` (nhấn để reset về kích thước chuẩn).
-  - Phím tắt tiện lợi: **`Ctrl + Cuộn chuột`** (MouseWheel) ngay trên vùng bảng để phóng to / thu nhỏ mượt mà qua `ScaleTransform` và `LayoutTransformControl`.
-
-### 10.7. Điều Hướng Ô & Kiểm Soát Nhập Liệu Chặt Chẽ
-- **Điều hướng bàn phím đa chiều thông minh**:
-  - Phím `Enter` / `Shift+Enter`: Lưu giá trị ô và di chuyển xuống / lên hàng có thể nhập liệu.
-  - Phím `Tab` / `Shift+Tab`: Di chuyển sang ô kế tiếp / ô trước đó (tự động nhảy hàng khi hết cột).
-  - Phím mũi tên `↑`, `↓`, `←`, `→`: Điều hướng mượt mà giữa các ô số liệu.
-  - Phím `F2`: Vào chế độ sửa chuỗi trong ô (đặt con trỏ về cuối văn bản).
-  - Phím `Esc`: Hủy thay đổi và khôi phục giá trị ban đầu của ô trước khi focus.
-  - Phím `Ctrl+Z` / `Ctrl+Y`: Hoàn tác (Undo) và Làm lại (Redo) thao tác nhập trên từng ô hoặc toàn bảng.
-- **Bộ đếm ký tự chuỗi & Giới hạn dữ liệu**:
-  - Đối với các cột kiểu chuỗi (`IsStringColumn`): Tự động hiển thị bộ đếm ký tự `{độ_dài}/{tối_đa}` ở góc dưới ô (chuyển màu đỏ khi vượt quá `MaxLength`).
-  - Đối với các cột số (`IsNumericColumn` / `IsIntegerColumn`): Chặn nhập ký tự không hợp lệ ở mức Tunneling event, tự động bỏ định dạng dấu phân cách nghìn khi focus để sửa và định dạng lại chuẩn Việt Nam khi rời ô (`LostFocus`).
-- **Xử lý xung đột số liệu đồng thời (Conflict Resolution)**:
-  - Tự động phát hiện khi dữ liệu trên máy chủ thay đổi bởi người dùng khác (`HasConflict`), tô viền đỏ cảnh báo và bật Flyout cho phép người dùng lựa chọn: *Lấy dữ liệu người khác* hoặc *Giữ dữ liệu của tôi*.
-
----
-
-## 11. Cấu Hình Git & Các File/Thư Mục Bị Bỏ Qua (`.gitignore`)
-
-Để đảm bảo an toàn mã nguồn, hiệu năng kho lưu trữ và bảo mật dữ liệu cá nhân/tài khoản, tệp [`.gitignore`](file:///d:/VSR/VSR/.gitignore) tại thư mục gốc repository loại trừ các nhóm tài nguyên sau:
-
-1. **Thư mục Cấu hình IDE & Cache**:
-   - `.vs/`, `.vscode/`, `.idea/`: Cấu hình máy trạm, trạng thái tệp tin, cache của Visual Studio / VS Code.
-   - `*.suo`, `*.user`, `*.userprefs`, `*.sln.docstates`.
-
-2. **Thư mục Biên dịch & Thư viện .NET (`net10.0`)**:
-   - `bin/`, `obj/`: Thư mục chứa mã nhị phân, intermediate files và DLL biên dịch.
-   - `*.dll`, `*.pdb`, `*.exe`: Không đẩy file thực thi hoặc debug symbols lên git.
-
-3. **File Nhật Ký & Tạm Thời**:
-   - `log/`, `logs/`, `*.log`, `*.tmp`, `*.temp`: Nhật ký debug phiên chạy.
-
-4. **Kịch Bản Python & Môi Trường Ảo**:
-   - `__pycache__/`, `*.pyc`, `*.pyo`: Bytecode Python.
-   - `venv/`, `.venv/`, `env/`: Môi trường ảo của các công cụ Python.
-
-5. **Dữ Liệu Nhạy Cảm & Thông Tin Đăng Nhập**:
-   - `saved_account.json`, `Account.json`, `account.json`: Tệp lưu mật khẩu/tài khoản IOC cục bộ trên máy.
-   - `*.har`, `har.txt`: File chụp gói tin mạng (có thể chứa cookie phiên hoặc token xác thực).
-   - `Backup/`, `backup/`: Bản sao lưu dữ liệu tạm thời.
-
-6. **Tệp Hệ Điều Hành Tự Sinh**:
-   - `Thumbs.db`, `desktop.ini`, `$RECYCLE.BIN/`.
-
----
-
-## 12. Hướng dẫn Biên dịch & Chạy Ứng Dụng
-
-```powershell
-# Di chuyển vào thư mục VSR client
-cd "d:\VSR\VSR\VSR"
-
-# Build project
-dotnet build
-
-# Chạy trực tiếp
-dotnet run
-```
-
----
-
-## 12. Phân Hệ Cơ Sở Dữ Liệu PostgreSQL & Đồng Bộ Danh Mục Chỉ Tiêu KTXH (CTKTXH)
-
-Nhằm đáp ứng yêu cầu quản lý tập trung, đối soát số liệu đa chiều và tự động hóa chu trình giao nộp báo cáo KTXH toàn tỉnh, hệ thống tích hợp phân hệ cơ sở dữ liệu quan hệ PostgreSQL song hành cùng bộ danh mục chuẩn hóa:
-
-### 12.1. Cấu Trúc Bảng `vsr.ctktxh_chitieu` (PostgreSQL)
-- **Thông tin kết nối**:
-  - Host: `localhost:5432`
-  - Database: `Environment` (hoặc `vsr`)
-  - Schema: `vsr`
-  - Bảng chính: `ctktxh_chitieu`
-- **Quy mô & Dữ liệu quản lý**:
-  - Tập trung đầy đủ **369 chỉ tiêu kinh tế - xã hội cốt lõi** của tỉnh Hà Tĩnh (trích xuất đồng bộ từ `DM.xls`).
-  - Quản lý **379 lượt phân quyền giao chỉ tiêu** chi tiết cho 15 Sở, Ban, Ngành trực thuộc tỉnh (Sở Kế hoạch & Đầu tư, Sở Nông nghiệp & PTNT, Sở Y tế, Sở GD&ĐT, Sở Tài nguyên & Môi trường, Cục Thống kê...).
-  - **Bảo toàn 100% dữ liệu kế hoạch năm**: Giữ nguyên toàn bộ 145 giá trị `chi_tieu_nam` đã được thiết lập trước đó trong cơ sở dữ liệu.
-
-### 12.2. Chuẩn Hóa Tệp Báo Cáo Tập Trung `CT_CHITIEU.xls`
-- **Đường dẫn tệp**: `D:\VSR\CTKTXH\CT_CHITIEU.xls` (kèm tài liệu đặc tả `CT_CHITIEU.md`).
-- **Quy cách cấu trúc & Vai trò**:
-  - Hợp nhất toàn bộ các chỉ tiêu phân tán từ các biểu mẫu chuyên ngành về một bảng danh mục duy nhất.
-  - Phân định rõ ràng quan hệ chỉ tiêu cha - con, mã định danh hệ thống IOC (`IND_ID`, `IND_CODE`), đơn vị tính và cơ quan chịu trách nhiệm báo cáo.
-  - Làm cơ sở đồng bộ dữ liệu hai chiều giữa file Excel mẫu ngoại tuyến và hệ thống IOC trực tuyến thông qua ứng dụng `VSR` / `VSRtool`.
-
-### 12.3. Sơ Đồ Kiến Trúc Tích Hợp Đồng Bộ Toàn Hệ Thống
+Thanh điều hướng bên trái (Sidebar Navigation) phân loại danh sách báo cáo theo 5 phân hệ tương ứng với vòng đời nghiệp vụ:
 
 ```mermaid
 graph LR
-    subgraph "Cơ Sở Dữ Liệu & Danh Mục Ngoại Tuyến"
-        EXCEL["D:\\VSR\\CTKTXH\\CT_CHITIEU.xls<br/>(369 chỉ tiêu KTXH tập trung)"]
-        PG["PostgreSQL (localhost:5432)<br/>Schema: vsr.ctktxh_chitieu<br/>(379 phân quyền, 145 chỉ tiêu năm)"]
-        EXCEL <-->|Đồng bộ cấu trúc & Số liệu| PG
-    end
-
-    subgraph "Phân Hệ Desktop Client (VSR .NET 10)"
-        VSR_APP["VSR Client App<br/>(5 Tab: Nhập, Gửi, Theo dõi, Duyệt, Tổng hợp)"]
-        SORT["DateSortKey (yyyyMMddHHmmss)<br/>Sắp xếp thời gian thực chuẩn xác"]
-        CORR["Duyệt nhiều đính chính & Từ chối<br/>Parallel.ForEachAsync"]
-        VSR_APP --- SORT
-        VSR_APP --- CORR
-    end
-
-    subgraph "Cổng Dịch Vụ IOC Tỉnh Hà Tĩnh"
-        IOC["https://baocao.hatinh.gov.vn/ioc/RestService"]
-        SP1["FNC010_P19 / P23 (Duyệt, Gửi, Từ chối, Đính chính)"]
-        SP2["FNC006_S200 (Kiểm tra đơn vị gửi báo cáo)"]
-        SP3["FNC003_P105 / P220 (Nhập & Lưu cây chỉ tiêu)"]
-        IOC --- SP1
-        IOC --- SP2
-        IOC --- SP3
-    end
-
-    PG -.->|Mapping phân bổ| VSR_APP
-    VSR_APP <==>|POST ajaxCALL_SP / ajaxExecuteQueryO| IOC
+    Tab1["1. ✏️ Nhập báo cáo số liệu\n(State 1, 5, 6, 7)"] --> Tab2["2. 🚀 Gửi báo cáo\n(State 2, 3, 4)"]
+    Tab2 --> Tab3["3. 📊 Theo dõi trạng thái\n(State 3, 4)"]
+    Tab2 --> Tab4["4. 🛡️ Duyệt báo cáo\n(State 3, 4)"]
+    Tab5["5. ⚡ Tổng hợp báo cáo\n(Báo cáo tổng hợp)"]
 ```
 
+### 3.1. Phân Hệ 1: ✏️ Nhập Báo Cáo Số Liệu (`SelectedNavIndex = 0`)
+- **Nguồn dữ liệu**: Thủ tục `FNC002_S107_1` qua [`ReportCatalogService`](file:///d:/VSR/VSR/VSR/Services/ReportCatalogService.cs).
+- **Trạng thái hiển thị**: `Đang nhập liệu`, `Đã giao` (Status 1), `Bị từ chối / Trả lại` (Status 5), `Yêu cầu đính chính` (Status 6, 7).
+- **Thao tác**: Nhấn icon cây bút ✏️ để mở [`ReportEditWindow`](file:///d:/VSR/VSR/VSR/Views/ReportEditWindow.axaml.cs) ở chế độ Nhập liệu. Hỗ trợ nút **Trình lãnh đạo hàng loạt**.
+
+### 3.2. Phân Hệ 2: 🚀 Gửi Báo Cáo (`SelectedNavIndex = 1`)
+- **Nguồn dữ liệu**: Thủ tục `FNC010_S22_2`.
+- **Trạng thái hiển thị**: `Đã trình lãnh đạo` (Status 2), `Lãnh đạo đã duyệt` / `Đã gửi cấp trên` (Status 3), `Đã phê duyệt` (Status 4).
+- **Thao tác hàng loạt**:
+  - ✈️ **Gửi nhiều báo cáo**: Gửi danh sách các báo cáo đã chọn lên IOC Tỉnh (`FNC010_P19`, State = 3).
+  - 🚫 **Từ chối nhiều báo cáo**: Trả lại các báo cáo đã trình lãnh đạo về trạng thái nhập liệu (`FNC010_P19`, State = 1).
+
+### 3.3. Phân Hệ 3: 📊 Theo Dõi Trạng Thái Báo Cáo (`SelectedNavIndex = 2`)
+- **Nguồn dữ liệu**: Thủ tục `FNC010_S24`.
+- **Trạng thái hiển thị**: `Báo cáo đã được gửi` (Status 3), `Báo cáo đã được duyệt` (Status 4), và `Báo cáo đã hết hạn` (các báo cáo đã quá hạn nộp nhưng chưa được duyệt).
+- **Đặc điểm giao diện**: Cột đầu tiên sử dụng Checkbox thay thế cho cột STT, hỗ trợ chọn từng báo cáo hoặc cả nhóm để **Xuất Excel hàng loạt** vào tệp ZIP.
+- 🔄 **Yêu cầu đính chính hàng loạt**: Cho phép tích chọn nhiều báo cáo đủ điều kiện rồi gửi yêu cầu đính chính. Các traffic RestService đã lưu ngày 25/09/2026 không có request `FNC002_P07` hoặc `FNC010_P23` dùng danh sách nhiều `INPUT_GRANT_ID`, nên chưa có bằng chứng về API đính chính hàng loạt thực sự trên web IOC. VSR dùng luồng đơn đang hoạt động `FNC010_P23` (`State = 6`) và fan-out tối đa **4 request đồng thời**; báo cáo không đủ điều kiện được bỏ qua, lỗi được tổng hợp theo từng báo cáo và danh sách được tải lại nếu có ít nhất một yêu cầu thành công.
+
+### 3.4. Phân Hệ 4: 🛡️ Duyệt Báo Cáo (`SelectedNavIndex = 3`)
+- **Nguồn dữ liệu**: Thủ tục `FNC010_S20`.
+- **Trạng thái hiển thị**: `Báo cáo đã gửi` (Status 3), `Yêu cầu đính chính` (Status 3/4 có cờ đính chính), `Báo cáo đã được duyệt` (Status 4).
+- **Thao tác hàng loạt**:
+  - 📝 **Duyệt đính chính (`ApproveCorrectionDialog`)**: Đồng ý mở quyền sửa (`FNC010_P23`, State = 6) hoặc giữ nguyên trạng thái duyệt (`State = 4`).
+  - 🚫 **Từ chối duyệt (`RejectReportDialog`)**: Gửi lý do từ chối lên IOC (`FNC010_P19`, State = 8).
+  - ✅ **Duyệt nhiều báo cáo**: Phê duyệt hàng loạt các báo cáo ở trạng thái "Đã gửi" (`FNC010_P19`, State = 4). Tự động thông báo nếu danh sách chọn không có báo cáo nào ở trạng thái chờ duyệt.
+
+### 3.5. Phân Hệ 5: ⚡ Tổng Hợp Báo Cáo (`SelectedNavIndex = 4`)
+- **Nguồn dữ liệu**: Thủ tục `FNC002_S08`.
+- **Thao tác hàng loạt**:
+  - ⚡ **Tổng hợp đã duyệt**: Tự động lấy số liệu từ các đơn vị cấp dưới đã được duyệt (`Status == 4`) qua [`ReportAggregationService`](file:///d:/VSR/VSR/VSR/Services/ReportAggregationService.cs).
+  - ⚡ **Tổng hợp tất cả**: Lấy số liệu từ tất cả các đơn vị đã nộp số liệu (loại trừ `Status == 1 - Đã giao`).
+  - 👔 **Trình báo cáo (Hàng loạt)**: Trình lãnh đạo danh sách biểu mẫu tổng hợp (`FNC010_P19`, State = 2).
 
 ---
 
-## 13. Quy Trình & Nguyên Tắc Tạo `DM.xls`, `PQ.xls`, `CT_*.xls` Từ File Excel Nguồn
+## 4. Bảng Mã Trạng Thái & Màu Sắc Badge Giao Diện
 
-> **Thư mục làm việc**: `D:\VSR\CTKTXH\`  
-> **File nguồn chính**:
-> - `CTHC-9.18Bo-chi-so-Dashboard-VS1.xlsx` — Bộ chỉ số Dashboard đầy đủ nhất (351 dòng, 5 cột: STT, Tên chỉ số/nhiệm vụ, Đơn vị tính, Tần suất báo cáo, Cơ quan quản lý)
-> - `Tong_hop_chi_so_KTXH_dieu_chinh_bo_sung_v2.xlsx` — Bổ sung các chỉ tiêu KTXH mới điều chỉnh (40 dòng, 4 cột: STT, Tên chỉ số, Đơn vị tính, Tần suất)
-
----
-
-### 13.1. Cấu Trúc Tổng Quan — Quan Hệ Giữa Các File
-
-```
-CTHC-9.18...xlsx                         Tong_hop_v2.xlsx
-(Nguồn gốc chỉ tiêu, phân cấp, tần suất, cơ quan)
-         │                                      │
-         └──────────────┬───────────────────────┘
-                        ▼
-           [Bước 1] Chuẩn hóa & Mã hóa
-                        │
-          ┌─────────────┼─────────────────────────────┐
-          ▼             ▼                             ▼
-       DM.xls         PQ.xls                    CT_*.xls
-  (Cây danh mục)  (Phân quyền đơn vị)    (Chỉ tiêu theo tần suất)
-  Sheet: Import    Sheet: Import           Sheet: Import
-  370 dòng         748 dòng                13–197 dòng mỗi file
-```
+| Mã Status | Tên trạng thái | Phân hệ chính | Nền Badge | Viền Badge | Chữ Badge |
+| :---: | :--- | :---: | :---: | :---: | :---: |
+| **`1`** | **Đã giao** | ✏️ Nhập báo cáo | `#E0F2FE` | `#BAE6FD` | `#0369A1` |
+| **`1` (nhập)** | **Đang nhập liệu, tổng hợp** | ✏️ Nhập báo cáo | `#EEF2FF` | `#C7D2FE` | `#4338CA` |
+| **`5`, `8`, `9`** | **Bị từ chối / Trả lại** | ✏️ Nhập báo cáo | `#FEE2E2` | `#FECACA` | `#DC2626` |
+| **`6`, `7`** | **Yêu cầu đính chính** | ✏️ Nhập báo cáo | `#FEE2E2` | `#FECACA` | `#DC2626` |
+| **`2`** | **Đã trình lãnh đạo** | 🚀 Gửi báo cáo | `#EFF6FF` | `#BFDBFE` | `#1E40AF` |
+| **`3`** | **Báo cáo đã gửi** | 🚀 Gửi / 📊 Theo dõi | `#FEF3C7` | `#FDE68A` | `#B45309` |
+| **`4`** | **Báo cáo đã được duyệt** | 📊 Theo dõi / 🛡️ Duyệt | `#DCFCE7` | `#86EFAC` | `#15803D` |
+| **Hết hạn** | **Báo cáo đã hết hạn** | Toàn bộ các phân hệ | `#FEE2E2` | `#FECACA` | `#DC2626` |
 
 ---
 
-### 13.2. Quy Tắc Mã Hóa Chỉ Tiêu (`Mã danh mục / Mã chỉ tiêu`)
+## 5. Màn Hình Nhập Liệu & Chỉnh Sửa Báo Cáo (`ReportEditWindow`)
 
-Đây là quy tắc **cốt lõi** — áp dụng nhất quán cho cả `DM.xls` lẫn `CT_*.xls`.
+Cửa sổ [`ReportEditWindow`](file:///d:/VSR/VSR/VSR/Views/ReportEditWindow.axaml.cs) cung cấp trải nghiệm bảng tính chuyên sâu tương tự Excel:
 
-#### A. Ánh xạ STT → Mã định danh
+### 5.1. Bảng So Sánh Chức Năng Thanh Công Cụ
 
-Mã được xây dựng bằng cách nối `CTDB_` + chuỗi `STT` chuyển đổi theo bảng sau:
+| Nút chức năng | Chế độ Nhập liệu | Chế độ Tổng hợp | Mô tả hành vi |
+| :--- | :---: | :---: | :--- |
+| ⚡ **Tổng hợp báo cáo đã duyệt** | Ẩn | **Hiện** | Quét & tổng hợp từ các đơn vị có `Status == 4` qua `FNC006_S200` + `FNC003_P105`. |
+| ⚡ **Tổng hợp tất cả báo cáo** | Ẩn | **Hiện** | Quét & tổng hợp từ tất cả đơn vị đã thao tác (`Status != 1`). |
+| 🏢 **Kiểm tra đơn vị gửi báo cáo** | Ẩn | **Hiện** | Hiển thị danh sách các đơn vị cấp dưới được giao và tiến độ nộp báo cáo. |
+| 📥 **Lấy dữ liệu kỳ trước** | **Hiện** | Ẩn | Lấy số liệu kỳ trước (`pre_time_id`) nạp vào bảng dữ liệu hiện tại. |
+| 📂 **Nhập Excel** | **Hiện** | Ẩn | Nạp số liệu từ tệp Excel vào bảng theo mã chỉ tiêu, tên chỉ tiêu hoặc thứ tự. |
+| 🔎 **So sánh Excel** | **Hiện** | **Hiện** | Đối soát dữ liệu với file Excel chỉ đọc; các ô sai khác được tô nền `#FEE2E2` và viền đỏ. |
+| 📤 **Xuất Excel** | **Hiện** | **Hiện** | Xuất dữ liệu bảng ra file XLSX (ClosedXML) kèm cột *Mã chỉ tiêu cha*. |
+| 💾 **Lưu số liệu** | **Hiện** | Ẩn | Gửi số liệu cập nhật lên IOC qua `FNC003_P220`. Kiểm tra xung đột trước khi lưu. |
+| 🚀 **Trình lãnh đạo** | **Hiện** | **Hiện** | Tự động lưu số liệu mới nhất và gửi lệnh trình lãnh đạo (`FNC010_P23`, State = 2). |
 
-| Cột STT (CTHC) | Ý nghĩa phân cấp | Ví dụ STT | Mã định danh | Mã cha |
-|---|---|---|---|---|
-| Chữ La Mã (`I`, `II`…) | Nhóm chỉ số cấp 1 (Header) | `I` | `CTDB_I` | _(rỗng)_ |
-| Số nguyên (`1`, `2`…) | Chỉ tiêu cấp 2 | `1` (thuộc `I`) | `CTDB_I_1` | `CTDB_I` |
-| Chữ thường (`a`, `b`…) | Chỉ tiêu cấp 3 | `a` (thuộc `I.1`) | `CTDB_I_1_a` | `CTDB_I_1` |
-| Số thập phân (`1.1`, `1.2`…) | Chỉ tiêu cấp 3 hoặc 4 | `1.1` (thuộc `II.1`) | `CTDB_II_1_1` | `CTDB_II_1` |
-| Gạch ngang (`-`) | Chỉ tiêu lá, không đánh số | `–` (con của `a`) | `CTDB_I_1_a_1`, `_2`… | `CTDB_I_1_a` |
-| Dấu cộng (`+`) | Chỉ tiêu chi tiết lồng sâu | `+` (con của `-`) | Tương tự, +1 cấp nữa | mã cha gần nhất |
+### 5.2. Các Quy Tắc Tương Tác Giống Excel
 
-> **Lưu ý quan trọng**:
-> - Dòng STT `-` và `+` **không có mã tự thể hiện**: mã được đánh số thứ tự tăng dần hậu tố (`_1`, `_2`, `_3`…) dựa vào vị trí xuất hiện dưới cùng một cha.
-> - Dòng Chữ La Mã (`I`, `II`) = **nhóm/header**, `Kiểu chỉ tiêu = 2`.
-> - Tất cả dòng còn lại = **chỉ tiêu lá hoặc tổng hợp**, `Kiểu chỉ tiêu = 1`.
+1. **Tương tác ô dữ liệu**:
+   - **Nhấp chuột đơn (Single-click)**: Ô được chọn sẽ hiển thị viền xanh đậm rõ nét (`#2563EB`, dày 1px), **không kích hoạt highlight toàn bộ dòng**.
+   - **Nhấp đúp chuột (Double-click)**: Chuyển ô sang chế độ chỉnh sửa (`Edit Mode`), đặt con trỏ nháy chữ I tại đúng vị trí nhấp chuột của người dùng thay vì bôi đen toàn bộ nội dung.
+   - **Bôi đen văn bản**: Chỉ thực hiện bôi đen khi người dùng nhấn chuột 2 lần rồi kéo, hoặc nhấn tổ hợp phím **Ctrl+A**.
+   - **Điều hướng phím mũi tên**: Khi đang sửa nội dung trong ô, phím mũi tên trái/phải di chuyển con trỏ chữ I bên trong chuỗi văn bản; không nhảy sang ô khác trừ khi ô trống hoặc người dùng nhấn Enter/Tab để xác nhận giá trị.
 
-#### B. Ánh xạ "Cơ quan quản lý" → Mã đơn vị (dùng cho PQ.xls)
+2. **Đồng nhất con trỏ chuột (`ReportCellCursorBehavior`)**:
+   - Khi rê chuột trên ô hoặc chọn ô (ở cả 4 cột cố định: STT, Mã, Tên, Đơn vị tính và các cột dữ liệu động): Con trỏ chuột là **chữ thập trắng viền đen** (kích thước 26×26 pixel, tâm bấm ở giữa).
+   - Khi ô nhận focus chỉnh sửa: Con trỏ chuyển thành **chữ I (I-beam)**, áp dụng đồng bộ cho cả các thành phần template con bên trong TextBox.
+   - Khi rời ô: Con trỏ trở về trạng thái chữ thập.
 
-| Tên cơ quan trong CTHC | Mã đơn vị (`PQ.xls`) |
-|---|---|
-| Thống kê tỉnh / Cục Thống kê | `CTK` |
-| Sở Tài chính | `STC` |
-| Sở Công Thương | `SCT` |
-| Sở Văn hoá, Thể thao và Du lịch | `SVHTTDL` |
-| Ban Quản lý KKT tỉnh | `BQLKKT` |
-| Sở Nông nghiệp và Môi trường | `SNNMT` |
-| Sở Nội vụ | `SNV` |
-| VP UB (Văn phòng UBND tỉnh) | `VPUBT` |
-| BHXH tỉnh | `BHXH` |
-| Sở Y tế | `SYT` |
-| Sở Giáo dục và Đào tạo | `SGDDT` |
-| Sở Xây dựng | `SXD` |
-| Công an tỉnh | `CATINH` |
-| Thanh tra tỉnh | `TTT` |
-| _(Tỉnh / UBND tỉnh)_ | `000.00.00.H27` |
-| Thuế tỉnh | `CT` |
+3. **Chọn vùng hình chữ nhật (Cell Range Selection), Clipboard & Xóa dữ liệu vùng**:
+   - Nhấp và kéo chuột qua nhiều ô để chọn vùng hình chữ nhật (tô nền xanh nhạt `#DBEAFE`, viền xanh `#2563EB`). Tự động cuộn bảng khi kéo chuột sát mép trên/dưới.
+   - **Xóa dữ liệu vùng ô (`Delete` / `Backspace`)**: Khi một ô hoặc vùng ô được chọn ở chế độ bảng, nhấn phím `Delete` hoặc `Backspace` sẽ xóa sạch toàn bộ giá trị trong vùng. Các ô thuộc dòng nhóm, chỉ tiêu tính toán công thức và cột cố định không được phép sửa sẽ tự động được bỏ qua. Riêng với dòng con thêm động, 4 cột cố định (STT, Mã, Tên, ĐVT) vẫn được phép xóa. Khi đang sửa chữ trong ô, phím vẫn xóa text/vùng bôi đen của TextBox bình thường. Toàn bộ thao tác xóa vùng được gói vào **1 bước Undo/Redo duy nhất**; tự động tính lại công thức, chiều cao dòng và thống kê.
+   - **Ctrl+C**: Nếu người dùng đang bôi đen một phần văn bản trong ô, ưu tiên sao chép phần văn bản đó. Nếu chỉ nhấp chọn ô, sao chép giá trị ô. Nếu chọn một vùng nhiều ô, sao chép định dạng TSV chuẩn để dán sang Excel.
+   - **Ctrl+V**: Phân tích dòng (`\r\n`, `\n`) và tab (`\t`) để dán dữ liệu vào bảng, tự động bỏ qua các dòng cha/chỉ đọc và ghi lại toàn bộ thay đổi thành **1 bước Undo/Redo duy nhất**.
 
-> Nếu 1 chỉ tiêu có **nhiều cơ quan** (ngăn cách bằng dấu phẩy trong CTHC), thì `PQ.xls` sẽ có **nhiều dòng riêng** cho cùng `Mã danh mục` — mỗi dòng 1 đơn vị.
+4. **Quản lý dữ liệu chuỗi & Bộ đếm ký tự thời gian thực**:
+   - Dòng có chứa ô dữ liệu chuỗi tự động có chiều cao tối thiểu 52px (dòng số giữ nguyên 38px).
+   - Hiển thị bộ đếm ký tự `{Độ dài hiện tại}/{MaxLength}` ở góc dưới ô. Khi vượt quá độ dài tối đa, bộ đếm và viền ô chuyển sang **màu đỏ cảnh báo (`#DC2626`)**.
+   - Tự động **chặn lệnh Lưu và Trình lãnh đạo** nếu có ô vượt quá số ký tự cho phép, bảo vệ cơ sở dữ liệu IOC khỏi lỗi tràn bộ đệm Oracle.
 
----
+5. **Định dạng số tiếng Việt & Phân định kiểu cột (`ReportValueCodec`)**:
+   - Cột số hiển thị phân cách hàng nghìn bằng dấu chấm `.` và thập phân bằng dấu phẩy `,`. Khi focus chỉnh sửa, dấu chấm nghìn tự động ẩn để thao tác thuận tiện.
+   - Cột chuỗi giữ nguyên 100% định dạng: không cắt số 0 ở đầu, không chuyển các chuỗi như `1.234`, `123,456`, dấu `-` thành số thực.
 
-### 13.3. Tạo `DM.xls` — Cây Danh Mục Chỉ Tiêu
+6. **Vị trí và số thứ tự khi thêm/xóa chỉ tiêu con**:
+   - Nhấn nút (+) ở dòng cha sẽ thêm chỉ tiêu con vào **cuối nhóm con của cha đó**, ngay trước nhóm kế tiếp (nếu nhóm chưa có con thì thêm ngay sau cha).
+   - Nhấn nút (+) ở dòng con sẽ chèn ngay bên dưới dòng con được chọn.
+   - STT của dòng mới tạo **mặc định để rỗng** để người dùng chủ động đánh số.
+   - Khi xóa dòng con, hệ thống **không tự ý đánh lại STT** các dòng còn lại, bảo toàn số thứ tự đã nhập tay và không tự điền vào các ô đang trống.
 
-**File**: `D:\VSR\CTKTXH\DM.xls`  
-**Sheet duy nhất**: `Import`  
-**Số cột**: 6 | **Thứ tự cột** (giữ nguyên header):
+7. **Hợp nhất dữ liệu thông minh (`IndicatorSaveMerge`) & Hiển thị xung đột khi Lưu**:
+   - Trước khi lưu lên máy chủ (`FNC003_P220`), hệ thống tải ngầm dữ liệu mới nhất từ IOC: các ô người dùng chưa sửa sẽ được tự động cập nhật số liệu mới nhất từ máy chủ (kể cả ô bị xóa rỗng trên server); các ô người dùng đã sửa được giữ nguyên bên trên dữ liệu mới.
+   - **Nhận diện xung đột**: Chỉ báo xung đột khi số liệu trên máy chủ đã thay đổi so với thời điểm tải bảng VÀ khác với giá trị người dùng đang nhập (giá trị số đối chiếu theo giá trị thực, chuỗi đối chiếu nguyên văn).
+   - **Giao diện xung đột**: Ô bị xung đột giữ viền đỏ cảnh báo ngay cả khi đang chọn. Tooltip hiển thị: *"Xung đột với dữ liệu của người khác. Nhấn đúp vào để chọn giá trị cần giữ."* Chỉ khi nhấp đúp chuột mới mở hộp thoại giải quyết xung đột (giữ giá trị của tôi hoặc nhận giá trị người khác); focus bàn phím không tự bật hộp thoại. Nhấn Lưu lại khi chưa giải quyết sẽ tiếp tục phát hiện xung đột chứ không tự ý bỏ qua.
 
-| Cột | Tên cột | Mô tả |
-|---|---|---|
-| A | `Chỉ mục` | Giá trị STT gốc từ CTHC (I, 1, a, -, +…) |
-| B | `Mã danh mục` | Mã định danh theo quy tắc §13.2.A |
-| C | `Tên danh mục` | Tên chỉ số sao chép nguyên văn từ cột "Tên chỉ số/nhiệm vụ" |
-| D | `Mã danh mục cha` | Mã của dòng cha trực tiếp; rỗng nếu là nhóm gốc (La Mã) |
-| E | `Loại danh mục` | **Luôn = `CTDB`** cho toàn bộ hệ thống chỉ tiêu Dashboard |
-| F | `Cấp đơn vị` | **Luôn = `,2,`** (cấp tỉnh, tất cả các dòng) |
-
-**Nguyên tắc xây dựng**:
-1. Đọc tuần tự từng dòng của sheet `BoChiSo_Dashboard` (bỏ dòng 1 — header).
-2. Duy trì một **ngăn xếp (stack) theo dõi cha hiện tại** để tính `Mã danh mục cha`.
-3. Với dòng STT `-` hoặc `+`, đếm số lần xuất hiện liên tiếp cùng cha để gán hậu tố `_1`, `_2`, `_3`…
-4. Bổ sung các chỉ tiêu từ `Tong_hop_chi_so_KTXH_dieu_chinh_bo_sung_v2.xlsx` vào cuối (theo nhóm tương ứng), tuân thủ cùng quy tắc mã hóa.
-5. Kết quả: ~370 dòng dữ liệu (không tính header).
-
-**Ví dụ mẫu**:
-```
-Chỉ mục | Mã danh mục        | Tên danh mục                              | Mã cha        | Loại | Cấp
-I        | CTDB_I             | NHÓM CHỈ SỐ VỀ GRDP                      |               | CTDB | ,2,
-1        | CTDB_I_1           | Tốc độ tăng trưởng kinh tế (GRDP)        | CTDB_I        | CTDB | ,2,
-a        | CTDB_I_1_a         | Khu vực công nghiệp - xây dựng            | CTDB_I_1      | CTDB | ,2,
--        | CTDB_I_1_a_1       | Công nghiệp                               | CTDB_I_1_a    | CTDB | ,2,
--        | CTDB_I_1_a_2       | Xây dựng                                  | CTDB_I_1_a    | CTDB | ,2,
-```
+8. **Bảo toàn chỉ tiêu mới và đối chiếu snapshot (`IndicatorSnapshotIndex`)**:
+   - Các dòng chỉ tiêu mới tạo nhận ID tạm thời `-1`. Sau khi lưu thành công và IOC cấp ID thật, hệ thống đối chiếu theo mã chỉ tiêu để khôi phục chính xác trạng thái và giá trị đã lưu.
 
 ---
 
-### 13.4. Tạo `PQ.xls` — Phân Quyền Đơn Vị Báo Cáo
+## 6. Xuất Excel Hàng Loạt & Đóng Gói Tệp ZIP
 
-**File**: `D:\VSR\CTKTXH\PQ.xls`  
-**Sheet duy nhất**: `Import`  
-**Số cột**: 4 | **Thứ tự cột**:
+Tính năng xuất Excel hàng loạt từ màn hình chính cho phép đóng gói dữ liệu của nhiều báo cáo vào một tệp nén duy nhất:
 
-| Cột | Tên cột | Mô tả |
-|---|---|---|
-| A | `Chỉ mục` | Số thứ tự tự tăng (1, 2, 3…) — **không phải** mã phân cấp |
-| B | `Mã danh mục` | Mã chỉ tiêu lấy từ `DM.xls` |
-| C | `Tên danh mục` | Tên chỉ tiêu tương ứng (sao chép từ DM) |
-| D | `Mã đơn vị` | Mã đơn vị theo bảng ánh xạ §13.2.B |
+- **Phạm vi hỗ trợ**: Sử dụng chung tại cả 5 phân hệ (Nhập báo cáo, Gửi báo cáo, Theo dõi trạng thái, Duyệt báo cáo, Tổng hợp báo cáo).
+- **Quy tắc xuất cột Mã chỉ tiêu cha (`ReportExcelExporter`)**:
+  - Chỉ tạo cột **Mã chỉ tiêu cha** (`ParentCode`) nếu báo cáo có chỉ tiêu cho phép thêm dòng con (`AllowAddRow = true`) hoặc tồn tại dòng con động (`IsSubInd = true`), cùng điều kiện với nút (+) thêm dòng trên giao diện.
+  - Các báo cáo chỉ có phân cấp cây cố định sẽ không sinh cột này, không để lại tiêu đề rỗng, độ rộng hay viền thừa; giữ nguyên cấu trúc cột dữ liệu sạch sẽ cho người dùng. Quy tắc này áp dụng đồng nhất cho cả xuất báo cáo đơn lẻ và đóng gói hàng loạt trong tệp ZIP.
+- **Quy trình thực thi**:
+  1. Người dùng tích chọn các báo cáo cần xuất (kể cả các dòng con trong nhóm đang thu gọn).
+  2. Hệ thống tải dữ liệu từng báo cáo từ IOC qua [`ReportEditViewModel`](file:///d:/VSR/VSR/VSR/ViewModels/ReportEditViewModel.cs) và xuất thành từng file XLSX qua [`ReportExcelExporter`](file:///d:/VSR/VSR/VSR/Services/ReportExcelExporter.cs).
+  3. [`ReportArchiveExporter`](file:///d:/VSR/VSR/VSR/Services/ReportArchiveExporter.cs) đóng gói các file XLSX vào tệp ZIP tạm thời trong thư mục temp của hệ thống.
+  4. Hộp thoại cho phép người dùng chọn vị trí và đặt tên tệp (mặc định: `Báo cáo.zip`).
+  5. Nếu tệp đích đã tồn tại, yêu cầu người dùng xác nhận ghi đè.
+  6. Sao chép ZIP sang tệp tạm cùng thư mục đích rồi thay thế vào tệp chính thức. Nếu tệp đang bị khóa bởi ứng dụng khác (mã lỗi `HResult` 32 hoặc 33), hệ thống thông báo yêu cầu đóng tệp và cho phép thử lưu lại ngay mà không cần tải lại dữ liệu từ máy chủ.
 
-**Nguyên tắc xây dựng**:
-1. Lấy danh sách `Mã danh mục` từ `DM.xls` (tất cả các dòng, kể cả nhóm header).
-2. Đọc cột "Cơ quan quản lý" từ `CTHC...xlsx` tương ứng với từng chỉ tiêu.
-3. Nếu cơ quan quản lý có **nhiều đơn vị** (cách nhau bằng `,` hoặc `và`): **nhân bản dòng** — mỗi đơn vị một dòng riêng với cùng `Mã danh mục`.
-4. Luôn thêm dòng `000.00.00.H27` (UBND tỉnh) cho **tất cả** chỉ tiêu (dòng đầu tiên của mỗi chỉ tiêu).
-5. Đánh số `Chỉ mục` tăng dần liên tục từ 1 đến hết (~748 dòng).
-6. Kết quả: mỗi chỉ tiêu có ít nhất 2 dòng (UBND tỉnh + đơn vị chuyên ngành).
+---
 
-**Ví dụ mẫu**:
-```
-Chỉ mục | Mã danh mục  | Tên danh mục                       | Mã đơn vị
-1        | CTDB_I       | NHÓM CHỈ SỐ VỀ GRDP                | 000.00.00.H27
-2        | CTDB_I       | NHÓM CHỈ SỐ VỀ GRDP                | CTK
-3        | CTDB_I_1     | Tốc độ tăng trưởng kinh tế (GRDP)  | 000.00.00.H27
-4        | CTDB_I_1     | Tốc độ tăng trưởng kinh tế (GRDP)  | CTK
-5        | CTDB_I_1_a   | Khu vực công nghiệp - xây dựng     | 000.00.00.H27
-6        | CTDB_I_1_a   | Khu vực công nghiệp - xây dựng     | CTK
+## 7. Cơ Chế Bảo Mật & Quản Lý Kết Nối Mạng
+
+1. **Mã hóa tài khoản bằng Windows DPAPI ([`CredentialFileCodec.cs`](file:///d:/VSR/VSR/VSR/Services/CredentialFileCodec.cs))**:
+   - Mật khẩu lưu trong `saved_account.json` được mã hóa bằng Windows Data Protection API với phạm vi `DataProtectionScope.CurrentUser`.
+   - Quá trình ghi tệp tài khoản được thực hiện qua tệp tạm `.tmp` và khóa tuần tự hóa (`SemaphoreSlim`), chống lỗi xung đột hoặc hỏng tệp khi mất điện/tắt máy đột ngột.
+   - Tự động chuyển đổi định dạng tài khoản cũ sang bản mã hóa DPAPI khi đọc lần đầu.
+
+2. **Connection Pooling & Cách ly Cookie ([`IocHttp.cs`](file:///d:/VSR/VSR/VSR/Services/IocHttp.cs))**:
+   - Sử dụng `SocketsHttpHandler` dùng chung cho toàn bộ các lời gọi dịch vụ báo cáo:
+     - Thời gian sống kết nối tối đa: 5 phút (`PooledConnectionLifetime`).
+     - Thời gian nhàn rỗi đóng kết nối: 2 phút (`PooledConnectionIdleTimeout`).
+     - Giới hạn kết nối đồng thời: 20 kết nối mỗi máy chủ.
+   - Thuộc tính `UseCookies = false`: Header cookie được gắn riêng trên từng request của phiên đăng nhập tương ứng, không lưu cookie trong handler chung, đảm bảo cách ly tuyệt đối giữa các tài khoản.
+   - Bỏ toàn bộ các cơ chế bỏ qua chứng chỉ HTTPS; sử dụng xác thực chứng chỉ mặc định của hệ điều hành.
+
+3. **Xử lý phản hồi lỗi & Nhận diện phiên làm việc ([`IocResponse.cs`](file:///d:/VSR/VSR/VSR/Services/IocResponse.cs))**:
+   - Các phản hồi mã trạng thái HTTP 401, 403, 500 hoặc nội dung HTML chứa trang đăng nhập được tự động chuẩn hóa thành thông báo: *"Có thể đã hết phiên đăng nhập. Hãy thử đăng xuất và đăng nhập lại."*
+   - Các lỗi mạng khác (HTTP 502, 503) trả về lỗi rõ ràng thay vì kết quả rỗng, tránh hiểu lầm là không có dữ liệu.
+
+4. **Quản lý vòng đời & Tự động dọn dẹp thông báo ([`NotificationRetention.cs`](file:///d:/VSR/VSR/VSR/Helpers/NotificationRetention.cs))**:
+   - **Cửa sổ hiển thị lịch sử**: Danh sách thông báo chưa đọc, đã đọc và bộ nhớ đệm đối chiếu lấy trong phạm vi 2 năm tính từ ngày hiện tại (`AddYears(-2)` đến hôm nay). Số lượng thông báo chưa đọc (badge) dùng cùng khoảng thời gian này thay vì đếm toàn bộ lịch sử.
+   - **Tự động dọn dẹp khi đăng nhập (`NotificationCenter.InitializeForLoginAsync`)**: Chạy ngầm một lần duy nhất ngay sau khi đăng nhập thành công (song song với tải danh mục báo cáo). Thao tác mở bảng thông báo hoặc làm mới thông thường không kích hoạt lại tiến trình dọn dẹp.
+   - **Điều kiện xóa thông báo cũ**: Chỉ xóa các thông báo thỏa mãn đồng thời: trạng thái đã đọc (`MSG_STATUS = 2`), có `MSG_ID` hợp lệ (> 0) và ngày gửi cũ hơn 1 năm tính từ ngày hiện tại (`sent.Date < today.AddYears(-1)`). Giữ nguyên tuyệt đối các thông báo chưa đọc, thông báo vừa tròn 1 năm hoặc thiếu thông tin ngày gửi.
+   - **Cơ chế xóa bảo trì theo lô**: Hệ thống thực hiện truy vấn riêng lấy thông báo đã đọc từ mốc lịch sử (1990) đến trước mốc 1 năm (để dọn sạch cả các mục nằm ngoài phạm vi hiển thị 2 năm). Loại bỏ ID trùng lặp, gửi lệnh xóa tối đa 100 ID mỗi request qua `ADM023_U11`. Tự động kiểm tra phiên và dừng lại ngay nếu người dùng đổi phiên/đăng xuất hoặc gặp lỗi mạng. Lỗi dọn dẹp được ghi nhận tại trạng thái thông báo và tự động thử lại ở lần đăng nhập kế tiếp.
+
+---
+
+## 8. Danh Mục Các Thủ Tục Stored Procedure IOC Chuẩn
+
+Toàn bộ dữ liệu được truy vấn và cập nhật trực tiếp qua các thủ tục Stored Procedure chính thức của IOC Hà Tĩnh:
+
+| Stored Procedure | Fcode | Phương thức / Chức năng trong VSR Client |
+| :--- | :---: | :--- |
+| `FNC002_S107_1` | `FNC002` | Tải danh sách báo cáo cần nhập liệu (Tab 1) |
+| `FNC010_S22_2` | `FNC010` | Tải danh sách báo cáo đã trình duyệt / đã gửi (Tab 2) |
+| `FNC010_S24` | `FNC010` | Tải danh sách theo dõi trạng thái báo cáo (Tab 3) |
+| `FNC010_S20` | `FNC010` | Tải danh sách báo cáo chờ duyệt cấp trên (Tab 4) |
+| `FNC002_S08` | `FNC002` | Tải danh sách biểu mẫu tổng hợp báo cáo (Tab 5) |
+| `FNC003_P03` | `FNC003` | Lấy thuộc tính cấu trúc gốc `ATTR_ID`, `TOP_IND_ID`, `SUBMIT_TYPE` |
+| `FNC003_S101` / `S13` | `FNC003` | Lấy danh sách tiêu đề cột động và độ rộng cột |
+| `FNC003_P105` | `FNC003` | Lấy danh sách chỉ tiêu và số liệu chi tiết theo kỳ |
+| `FNC003_S202` | `FNC003` | Lấy danh sách công thức tính toán động của các chỉ tiêu |
+| `FNC003_P220` | `FNC003` | Lưu số liệu báo cáo và số liệu tổng hợp lên máy chủ |
+| `FNC003_P09` | `FNC003` | Xóa chỉ tiêu con khỏi máy chủ IOC |
+| `FNC006_S200` | `FNC006` | Tra cứu danh sách đơn vị cấp dưới được giao và trạng thái gửi |
+| `FNC010_P23` | `FNC010` | Trình lãnh đạo (`State = 2`), Gửi yêu cầu đính chính từng báo cáo (`State = 6`). Đính chính hàng loạt phía VSR hiện fan-out nhiều request đơn có giới hạn đồng thời vì capture chưa ghi nhận endpoint bulk riêng. |
+| `FNC010_P19` | `FNC010` | Thao tác hàng loạt: Phê duyệt (`State = 4`), Từ chối (`State = 8`), Gửi (`State = 3`) |
+| `ADM023_S03_01` | `ADM023` | Lấy tổng số lượng thông báo chưa đọc (`READ_CNT`) |
+| `ADM023_S05` | `ADM023` | Tải danh sách thông báo theo bộ lọc (Chưa đọc, Đã đọc) |
+| `ADM023_I10` | `ADM023` | Đồng bộ dữ liệu thông báo mới vào bảng thông báo người nhận |
+| `ADM023_U11` | `ADM023` | Đánh dấu đã đọc hoặc xóa danh sách thông báo theo `MSG_ID` |
+
+---
+
+## 9. Bộ Kiểm Tra Tự Động & Hồi Quy (`Tests/VSR.RegressionTests`)
+
+Dự án kiểm tra hồi quy độc lập tại [`Tests/VSR.RegressionTests/`](file:///d:/VSR/VSR/Tests/VSR.RegressionTests/) giúp đảm bảo tính ổn định và chống tái phát lỗi khi bảo trì, nâng cấp phần mềm.
+
+### 9.1. Danh Sách 53 Kiểm Tra Tự Động
+
+1. **Khôi phục chỉ tiêu mới, Bố cục dòng & Thao tác dòng con**:
+   - 3 dòng mới gán ID thật và đổi thứ tự khi tải lại.
+   - Khớp chính xác dòng cũ theo ID khi đổi mã.
+   - Khóa mã trùng hoặc rỗng không khôi phục nhầm dòng khác.
+   - Ô chuỗi có không gian cho bộ đếm ký tự mà không làm tăng chiều cao ô số.
+   - Thêm dòng con để trống STT, bảo toàn STT nhập tay và không tự đánh lại STT khi xóa dòng.
+2. **Xử lý dữ liệu, Phản hồi lưu, Bảo mật & Xung đột dữ liệu**:
+   - Dữ liệu chuỗi giữ nguyên vẹn giá trị gốc; số thực chuẩn hóa đúng định dạng.
+   - Chỉ phản hồi có `MSG_CODE = 1` mới được xác nhận lưu thành công.
+   - Xử lý mã lỗi HTTP 401/403/500/503 thành thông báo hợp lý, không trả danh sách rỗng.
+   - Chuyển đổi mật khẩu cũ sang DPAPI an toàn, không làm mất tài khoản.
+   - Phân định danh tính thông báo theo mã, kỳ và đơn vị.
+   - Thao tác chọn 2.000 dòng cập nhật bộ đếm một lần duy nhất.
+   - Thay đổi bộ lọc nhanh hoặc đổi phiên không bị dữ liệu cũ ghi đè.
+   - Bộ nhớ đệm lịch sử đã đọc chia sẻ request đang chạy và cách ly theo phiên.
+   - Transport HTTP dùng chung không chia sẻ cookie giữa các tài khoản.
+   - Từ chối kết nối đến máy chủ HTTPS có chứng chỉ không tin cậy.
+   - Hợp nhất dữ liệu mới từ máy chủ, giữ nguyên ô đã sửa và bảo toàn quyết định xung đột khi lưu lại.
+   - Bỏ qua xung đột đối với ô trùng giá trị, giữ nguyên khác biệt chuỗi và bảo toàn dòng mới tạo.
+3. **Module phụ trợ, Clipboard & Lưu trữ file**:
+   - Hủy bỏ các callback ẩn toast cũ khi hiển thị thông báo mới hoặc đóng cửa sổ.
+   - Sao chép một ô hoặc vùng ô chữ nhật giữ nguyên ô trống.
+   - Dán clipboard qua dòng chỉ đọc bảo toàn vị trí hàng và tạo 1 bước Undo.
+   - Phím Delete/Backspace xóa toàn bộ ô cho phép sửa trong vùng chọn, gói vào 1 bước Undo/Redo.
+   - Xuất Excel giữ đúng kiểu dữ liệu, định dạng số và ánh xạ cây cha–con.
+   - Chỉ sinh cột Mã chỉ tiêu cha khi báo cáo hỗ trợ thêm dòng con động.
+   - Đóng gói ZIP xử lý an toàn khi trùng tên, khóa tệp và lưu lại sau khi đóng tệp.
+4. **Quy tắc tính toán, Danh sách, Thông báo & Giao diện Headless**:
+   - Động cơ công thức tính đúng SUM/AVG/MAX/MIN và biểu thức động dưới locale tiếng Việt.
+   - Công thức rỗng/lỗi giữ nguyên rỗng, không tự động cộng dồn các dòng cha thông thường.
+   - Metadata chu kỳ xử lý đúng chuyển năm, quý, 6 tháng và năm nhuận.
+   - Bộ dựng danh sách lọc độc lập 5 tab, tìm kiếm, báo cáo hết hạn Tab 3 và trạng thái đính chính.
+   - Nhóm thu gọn bảo toàn trạng thái chọn con và tháo gỡ sự kiện khi đổi danh sách.
+   - Lịch sử Undo/Redo xóa đúng nhánh redo cũ khi có thay đổi mới.
+   - Trạng thái điều hướng theo dõi đúng tab hiện tại độc lập với dữ liệu bảng.
+   - Nhập Excel khớp chỉ tiêu bị đổi thứ tự; so sánh Excel không làm thay đổi dữ liệu hiện hữu.
+   - Tra cứu đơn vị FNC006_S200 sử dụng đúng phiên và tham số, xử lý lỗi kết nối hợp lệ.
+   - Danh sách đơn vị nội bộ rỗng không tự động dùng cơ chế cũ hay tạo trạng thái giả.
+   - Lỗi HTTP/phiên/JSON khi tra cứu đơn vị được chuyển tiếp chính xác mà không thử lại kiểu cũ.
+   - Từ chối tra cứu đơn vị khi thiếu phiên, mã báo cáo hoặc kỳ trước khi gửi request.
+   - Giới hạn lịch sử thông báo 2 năm, bảo vệ thông báo chưa đọc, mốc ranh giới và ngày/trạng thái không rõ.
+   - Dọn dẹp lịch sử thông báo khi đăng nhập dọn các mục cũ hơn 2 năm theo lô giới hạn (tối đa 100).
+   - Tự động dừng dọn dẹp thông báo khi đăng xuất, lỗi mạng hoặc số lượng xóa chưa hoàn tất.
+   - Quá trình đăng nhập chỉ khởi tạo dọn dẹp một lần duy nhất; làm mới danh sách giữ nguyên cửa sổ 2 năm.
+   - Danh sách thông báo thực và số đếm huy hiệu chưa đọc cùng sử dụng cửa sổ trượt 2 năm.
+   - Khi duyệt hoặc từ chối yêu cầu đính chính, chỉ thông báo yêu cầu đính chính tương ứng của báo cáo được đánh dấu đã đọc; thông báo khác cùng báo cáo không bị tác động.
+   - Đính chính hàng loạt không gọi API khi toàn bộ dòng chọn không đủ điều kiện.
+   - Mỗi báo cáo đủ điều kiện tạo đúng một request đính chính riêng.
+   - Lỗi một phần được tổng hợp mà không làm mất kết quả thành công của các báo cáo khác.
+   - Số request đính chính chạy đồng thời luôn nằm trong giới hạn cấu hình.
+   - Khởi tạo XAML MainWindow với các ViewModel con thành phần.
+   - Bốn cột cố định hiển thị con trỏ chữ thập khi rê chuột, chữ I khi sửa và chữ thập khi rời ô.
+   - Tái dựng cột bảng dữ liệu bảo toàn nội dung ô chuỗi và con trỏ chuột.
+
+### 9.2. Hướng Dẫn Chạy Kiểm Tra
+
+Dự án test là chương trình Console trả mã thoát (`ExitCode = 0` khi toàn bộ test pass; khác `0` khi có lỗi):
+
+```powershell
+# Chạy toàn bộ 53 kiểm tra tự động
+dotnet run --project Tests/VSR.RegressionTests/VSR.RegressionTests.csproj
 ```
 
 ---
 
-### 13.5. Tạo `CT_*.xls` — Chỉ Tiêu Theo Tần Suất Báo Cáo
+## 10. Hướng Dẫn Biên Dịch & Chạy Ứng Dụng
 
-Mỗi file `CT_*.xls` chứa **tập con** của `DM.xls`, lọc theo tần suất báo cáo.  
-**Tất cả** đều dùng format giống nhau: Sheet `Import`, 8 cột.
+Yêu cầu môi trường: **.NET 10 SDK** trở lên trên hệ điều hành Windows 10/11.
 
-#### Bảng ánh xạ file → tần suất → bộ lọc
+```powershell
+# Di chuyển vào thư mục dự án
+cd "d:\VSR\VSR\VSR"
 
-| File | Tần suất | Bộ lọc từ cột "Tần suất báo cáo" (CTHC) | Số dòng (~) |
-|---|---|---|---|
-| `CT_NGAY.xls` | Hàng ngày | `Hàng ngày` / `Hằng ngày` / `Số lũy kế hằng ngày` | ~13 |
-| `CT_TUAN.xls` | Hàng tuần | `Tuần` | ~83 |
-| `CT_THANG.xls` | Hàng tháng | `Tháng` | ~197 |
-| `CT_QUY.xls` | Hàng quý | `Quý` | ~90 |
-| `CT_6THANG.xls` | 6 tháng | `6 tháng` | ~57 |
-| `CT_NAM.xls` | Hàng năm | `Năm` | ~139 |
-| `CT_CHITIEU.xls` | **Tất cả** | Hợp nhất toàn bộ — master file | ~370 |
+# Khôi phục dependencies & biên dịch mã nguồn
+dotnet build
 
-> Một chỉ tiêu có thể xuất hiện trong **nhiều file** nếu tần suất ghi nhiều giá trị (VD: `"Quý, năm"` → có mặt cả ở `CT_QUY.xls` lẫn `CT_NAM.xls`).
-
-#### Cấu trúc cột của mỗi `CT_*.xls`
-
-| Cột | Tên cột | Nguồn dữ liệu | Ghi chú |
-|---|---|---|---|
-| A | `Chỉ mục` | STT từ CTHC | Giữ nguyên ký hiệu gốc (I, 1, a, -, +) |
-| B | `Mã chỉ tiêu` | Từ DM.xls cột B | Giống `Mã danh mục` |
-| C | `Tên chỉ tiêu` | Từ CTHC cột "Tên" | Sao chép nguyên văn |
-| D | `Đơn vị tính` | Từ CTHC cột "Đơn vị tính" | Rỗng nếu là nhóm header |
-| E | `Mã chỉ tiêu cha` | Từ DM.xls cột D | Rỗng nếu là nhóm gốc La Mã |
-| F | `Kiểu chỉ tiêu` | Tính từ phân cấp | `2` = nhóm header (La Mã), `1` = chỉ tiêu lá/tổng hợp |
-| G | `Mã danh mục` | Từ DM.xls cột B | **Giống hệt** `Mã chỉ tiêu` (cột B) — dùng làm link sang DM |
-| H | `Công thức` | Nhập thủ công hoặc để rỗng | VD: `{CTDB_II_1_3}+{CTDB_II_1_4}` |
-
-**Nguyên tắc xây dựng**:
-1. Bắt đầu từ `DM.xls` làm nền — lấy toàn bộ cột A, B, C, D.
-2. Lọc các dòng theo tần suất (từ CTHC cột `Tần suất báo cáo`).
-3. **Luôn kéo theo toàn bộ chuỗi cha**: nếu chỉ tiêu `CTDB_I_1_a` có tần suất "Quý" thì nhóm `CTDB_I` và `CTDB_I_1` cũng phải xuất hiện trong `CT_QUY.xls` (dù nhóm không có tần suất riêng).
-4. Điền `Đơn vị tính` từ CTHC; để rỗng cho dòng nhóm header.
-5. Điền `Kiểu chỉ tiêu`: `2.0` cho nhóm (La Mã), `1.0` cho còn lại.
-6. Cột `Mã danh mục` = cột `Mã chỉ tiêu` (bản sao chép).
-7. Cột `Công thức`: điền nếu chỉ tiêu có quan hệ tổng hợp (VD: tổng con bằng cha), để rỗng nếu không có.
-
-**Ví dụ mẫu `CT_QUY.xls`**:
-```
-Chỉ mục | Mã chỉ tiêu   | Tên chỉ tiêu                          | ĐVT | Mã cha      | Kiểu | Mã DM         | Công thức
-I        | CTDB_I        | NHÓM CHỈ SỐ VỀ GRDP                  |     |             | 2    | CTDB_I        |
-1        | CTDB_I_1      | Tốc độ tăng trưởng kinh tế (GRDP)    | %   | CTDB_I      | 1    | CTDB_I_1      |
-a        | CTDB_I_1_a    | Khu vực công nghiệp - xây dựng        | %   | CTDB_I_1    | 1    | CTDB_I_1_a    |
--        | CTDB_I_1_a_1  | Công nghiệp                           | %   | CTDB_I_1_a  | 1    | CTDB_I_1_a_1  |
--        | CTDB_I_1_a_2  | Xây dựng                              | %   | CTDB_I_1_a  | 1    | CTDB_I_1_a_2  |
+# Chạy ứng dụng trực tiếp
+dotnet run
 ```
 
----
+## Cập nhật thông báo khi thao tác báo cáo (30/09/2026)
 
-### 13.6. Quy Trình Tổng Thể (Step-by-step)
+- Cập nhật 02/10/2026: gộp thông báo chỉ theo tên báo cáo (OBJ_NAME) + chu kỳ (TIME_NAME), chuẩn hóa khoảng trắng và chữ hoa/thường. Không phân biệt đơn vị gửi, OBJ_ID hay INPUT_GRANT_ID. Chỉ giữ thông báo gần nhất theo ngày/giờ gửi (cùng thời điểm thì ưu tiên MSG_ID lớn hơn); thông báo cũ chuyển sang đã đọc. Thiếu tên hoặc chu kỳ thì không tự gộp. Badge nhóm đếm số báo cáo có thông báo mới, không đếm số thông báo.
 
-```mermaid
-flowchart TD
-    A["📄 CTHC-9.18...xlsx\n(5 cột: STT, Tên, ĐVT, Tần suất, Cơ quan)"] --> B
-    C["📄 Tong_hop_v2.xlsx\n(4 cột: STT, Tên, ĐVT, Tần suất)"] --> B
-
-    B["🔑 Bước 1: Chuẩn hóa & Sinh mã\n- Duyệt tuần tự từng dòng\n- Xác định cấp (La Mã/số/chữ/-/+)\n- Sinh Mã định danh CTDB_...\n- Xác định Mã cha"]
-
-    B --> DM["📗 DM.xls\n(6 cột, ~370 dòng)\nCây danh mục đầy đủ"]
-    B --> PQ["📘 PQ.xls\n(4 cột, ~748 dòng)\nPhân quyền theo cơ quan"]
-    B --> CT["📙 CT_*.xls\n(8 cột, lọc theo tần suất)\nCT_NGAY / TUAN / THANG\nCT_QUY / 6THANG / NAM\nCT_CHITIEU (master)"]
-
-    DM --> DB[("🗄️ PostgreSQL\nvsr.ctktxh_chitieu")]
-    CT --> DB
-    DB --> IOC["🌐 IOC Hà Tĩnh\nbaocao.hatinh.gov.vn"]
-```
-
----
-
-### 13.7. Lưu Ý & Nguyên Tắc Quan Trọng
-
-1. **Định dạng file**: Lưu dưới dạng `.xls` (Excel 97-2003), **không dùng `.xlsx`** — hệ thống import của IOC chỉ nhận `.xls`.
-2. **Sheet name**: Tất cả đều phải đặt tên sheet là `Import` (phân biệt hoa thường).
-3. **Không có header trùng lặp**: Dòng đầu tiên chứa tên cột, dữ liệu bắt đầu từ dòng 2.
-4. **Không merge cell**: Không được gộp ô, kể cả ô tiêu đề.
-5. **Mã danh mục là bất biến**: Một khi đã sinh ra và import vào IOC, **tuyệt đối không đổi mã** — vì mã là khóa liên kết PQ.xls, CT_*.xls và dữ liệu PostgreSQL.
-6. **Thứ tự dòng**: Phải giữ đúng thứ tự phân cấp cha → con (dòng cha luôn đứng trước dòng con).
-7. **Chỉ tiêu đa tần suất** (VD: "Quý, năm"): Chỉ tiêu đó xuất hiện trong **cả hai file** `CT_QUY.xls` và `CT_NAM.xls`.
-8. **Bổ sung chỉ tiêu mới**: Khi có chỉ tiêu mới từ `Tong_hop_v2.xlsx`, cần:
-   - Xác định nhóm cha tương ứng trong `DM.xls`
-   - Sinh mã kế tiếp dưới nhóm đó
-   - Cập nhật đồng thời `DM.xls`, `PQ.xls`, và **tất cả** `CT_*.xls` liên quan
-9. **Kiểu chỉ tiêu**: Chỉ có 2 giá trị hợp lệ — `1` (chỉ tiêu lá/nhập liệu) và `2` (nhóm/header không nhập liệu).
-10. **Cấp đơn vị trong DM.xls**: Luôn là `,2,` (cấp tỉnh) — không dùng `,1,` hay `,3,`.
+- Các thao tác hàng loạt đánh dấu đã đọc thông báo liên quan; xuất Excel thực hiện sau khi lưu ZIP thành công, tổng hợp và xử lý đính chính dùng danh sách báo cáo thành công.
+- Đồng ý/từ chối yêu cầu đính chính đều đánh dấu thông báo tương ứng sau khi xử lý.
+- Khi tải thông báo chưa đọc, đối chiếu với danh sách đầy đủ của mục liên quan (kể cả báo cáo đã duyệt), không dùng bộ lọc giao diện. Thông báo không còn báo cáo tương ứng được đánh dấu đã đọc. Nếu không có quyền hoặc API lỗi, không kết luận thông báo đã cũ. Tiếp tục ưu tiên thông báo mới nhất theo báo cáo/kỳ/đơn vị.
+- Nút × chỉ ghi trạng thái lên máy chủ rồi cập nhật bộ nhớ tại chỗ và huy hiệu; lỗi giữ nguyên thông báo. Đọc tất cả/làm mới tải lại danh sách.
+- Thao tác báo cáo tìm thông báo chưa đọc độc lập với tab thông báo đang xem. Các tác vụ I/O tải thông báo và thao tác báo cáo chạy bất đồng bộ, không khóa giao diện.
+- Regression test bổ sung: × không fetch lại; lỗi × giữ danh sách; thông báo giao cũ được đọc nhưng trình hiện tại được giữ; lỗi API báo cáo không dọn nhầm; tương tác không phụ thuộc danh sách đang hiển thị.

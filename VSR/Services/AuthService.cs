@@ -15,7 +15,6 @@ public class AuthService
 {
     private static readonly string SavedCredentialFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VNPT");
     private static readonly string SavedCredentialFile = Path.Combine(SavedCredentialFolder, "saved_account.json");
-    private static readonly string AccountPresetsFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Account.json");
 
     public static string ComputeRealPersonHash(string text)
     {
@@ -46,8 +45,7 @@ public class AuthService
             var handler = new HttpClientHandler
             {
                 CookieContainer = cookieContainer,
-                AllowAutoRedirect = true,
-                ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+                AllowAutoRedirect = true
             };
 
             using var client = new HttpClient(handler)
@@ -58,9 +56,14 @@ public class AuthService
 
             // 1. Visit login page to initialize cookie session
             var loginPageUrl = $"{baseUrl}/ioc/login/login.jsp";
+            string csrfSalt;
             try
             {
-                await client.GetAsync(loginPageUrl);
+                using var loginPage = await client.GetAsync(loginPageUrl);
+                loginPage.EnsureSuccessStatusCode();
+                csrfSalt = ReadCsrfSalt(await loginPage.Content.ReadAsStringAsync());
+                if (string.IsNullOrWhiteSpace(csrfSalt))
+                    return (null, "Không khởi tạo được phiên đăng nhập IOC. Vui lòng thử lại.");
             }
             catch (Exception ex)
             {
@@ -77,12 +80,13 @@ public class AuthService
                 { "txtPass", password },
                 { "defaultReal", captchaText },
                 { "defaultRealHash", captchaHash },
-                { "csrfPreventionSalt", "e" }
+                { "csrfPreventionSalt", csrfSalt }
             };
 
             var loginValidateUrl = $"{baseUrl}/ioc/servlet/login.ValidateUser";
             using var content = new FormUrlEncodedContent(postData);
-            var response = await client.PostAsync(loginValidateUrl, content);
+            using var response = await client.PostAsync(loginValidateUrl, content);
+            response.EnsureSuccessStatusCode();
 
             var finalUrl = response.RequestMessage?.RequestUri?.ToString() ?? string.Empty;
             if (finalUrl.Contains("invalid="))
@@ -94,7 +98,8 @@ public class AuthService
 
             // 3. Visit manager.jsp to extract server variables (UUID, USER_ID, ORG_ID, TENANT_ID)
             var mgrUrl = $"{baseUrl}/ioc/main/manager.jsp?func=page/olap/FNC002&mode=input&obj_type=1";
-            var mgrResponse = await client.GetAsync(mgrUrl);
+            using var mgrResponse = await client.GetAsync(mgrUrl);
+            mgrResponse.EnsureSuccessStatusCode();
             var html = await mgrResponse.Content.ReadAsStringAsync();
 
             var mUuid = Regex.Match(html, @"var\s+uuid\s*=\s*'([^']+)'");
@@ -103,7 +108,10 @@ public class AuthService
             var mOrgType = Regex.Match(html, @"var\s+org_type\s*=\s*'([^']+)'");
             var mTenant = Regex.Match(html, @"var\s+tenant_id\s*=\s*'([^']+)'");
 
-            var serverUuid = mUuid.Success ? mUuid.Groups[1].Value : Guid.NewGuid().ToString();
+            if (!mUuid.Success || !mUser.Success || !mOrg.Success)
+                return (null, "Máy chủ chưa xác nhận phiên đăng nhập. Vui lòng thử lại.");
+
+            var serverUuid = mUuid.Groups[1].Value;
             var serverUserId = mUser.Success ? mUser.Groups[1].Value : string.Empty;
             var serverOrgId = mOrg.Success ? mOrg.Groups[1].Value : string.Empty;
             var serverOrgType = mOrgType.Success ? mOrgType.Groups[1].Value : "7";
@@ -142,6 +150,23 @@ public class AuthService
         }
     }
 
+    internal static string ReadCsrfSalt(string html)
+    {
+        foreach (Match input in Regex.Matches(html, @"<input\b[^>]*>", RegexOptions.IgnoreCase))
+        {
+            var attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match attribute in Regex.Matches(input.Value,
+                "([\\w-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))"))
+                attributes[attribute.Groups[1].Value] = WebUtility.HtmlDecode(
+                    attribute.Groups[2].Success ? attribute.Groups[2].Value :
+                    attribute.Groups[3].Success ? attribute.Groups[3].Value : attribute.Groups[4].Value);
+            if (attributes.TryGetValue("name", out var name) && name == "csrfPreventionSalt" &&
+                attributes.TryGetValue("value", out var value))
+                return value;
+        }
+        return string.Empty;
+    }
+
     private static string GetLoginErrorMessage(string code) => code switch
     {
         "1" => "Tên đăng nhập hoặc mật khẩu không chính xác (Mã 1)",
@@ -152,129 +177,63 @@ public class AuthService
         _ => $"Đăng nhập không thành công (Mã lỗi: {code})"
     };
 
-    public async Task SaveCredentialsAsync(AccountCredential credential)
+    private static readonly System.Threading.SemaphoreSlim CredentialLock = new(1, 1);
+
+    private static async Task WriteCredentialsAsync(List<AccountCredential> accounts)
     {
+        Directory.CreateDirectory(SavedCredentialFolder);
+        var json = CredentialFileCodec.Serialize(accounts);
+        var temporary = SavedCredentialFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            if (!Directory.Exists(SavedCredentialFolder))
-            {
-                Directory.CreateDirectory(SavedCredentialFolder);
-            }
+            await File.WriteAllTextAsync(temporary, json);
+            File.Move(temporary, SavedCredentialFile, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
 
-            var list = await LoadAllCredentialsAsync();
-            // Xóa tài khoản cũ nếu cùng username để đưa lên đầu danh sách (dùng gần nhất)
+    private static async Task<List<AccountCredential>> ReadCredentialsAsync()
+    {
+        if (!File.Exists(SavedCredentialFile)) return new();
+        var (accounts, migrate) = CredentialFileCodec.Deserialize(await File.ReadAllTextAsync(SavedCredentialFile));
+        if (migrate) await WriteCredentialsAsync(accounts);
+        return accounts;
+    }
+
+    public async Task SaveCredentialsAsync(AccountCredential credential)
+    {
+        await CredentialLock.WaitAsync();
+        try
+        {
+            var list = await ReadCredentialsAsync();
             list.RemoveAll(x => string.Equals(x.Username, credential.Username, StringComparison.OrdinalIgnoreCase));
             list.Insert(0, credential);
-
-            var json = JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(SavedCredentialFile, json);
+            await WriteCredentialsAsync(list);
         }
-        catch { }
+        finally { CredentialLock.Release(); }
     }
 
     public async Task<List<AccountCredential>> LoadAllCredentialsAsync()
     {
-        var list = new List<AccountCredential>();
-        try
-        {
-            if (File.Exists(SavedCredentialFile))
-            {
-                var json = await File.ReadAllTextAsync(SavedCredentialFile);
-                if (json.TrimStart().StartsWith("["))
-                {
-                    var parsed = JsonSerializer.Deserialize<List<AccountCredential>>(json);
-                    if (parsed != null) list = parsed;
-                }
-                else
-                {
-                    var single = JsonSerializer.Deserialize<AccountCredential>(json);
-                    if (single != null && !string.IsNullOrWhiteSpace(single.Username))
-                    {
-                        list.Add(single);
-                    }
-                }
-            }
-        }
-        catch { }
-        return list;
+        await CredentialLock.WaitAsync();
+        try { return await ReadCredentialsAsync(); }
+        finally { CredentialLock.Release(); }
     }
 
-    public async Task<AccountCredential?> LoadCredentialsAsync()
-    {
-        var list = await LoadAllCredentialsAsync();
-        return list.FirstOrDefault();
-    }
 
     public async Task DeleteCredentialAsync(string username)
     {
+        await CredentialLock.WaitAsync();
         try
         {
-            if (!Directory.Exists(SavedCredentialFolder))
-            {
-                Directory.CreateDirectory(SavedCredentialFolder);
-            }
-
-            var list = await LoadAllCredentialsAsync();
+            var list = await ReadCredentialsAsync();
             list.RemoveAll(x => string.Equals(x.Username, username, StringComparison.OrdinalIgnoreCase));
-            var json = JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(SavedCredentialFile, json);
+            await WriteCredentialsAsync(list);
         }
-        catch { }
+        finally { CredentialLock.Release(); }
     }
 
-    public async Task ClearSavedCredentialsAsync()
-    {
-        try
-        {
-            if (File.Exists(SavedCredentialFile))
-            {
-                File.Delete(SavedCredentialFile);
-            }
-        }
-        catch { }
-        await Task.CompletedTask;
-    }
-
-    public async Task<Dictionary<string, AccountCredential>> LoadPresetAccountsAsync()
-    {
-        var result = new Dictionary<string, AccountCredential>();
-        try
-        {
-            var searchPaths = new[]
-            {
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Account.json"),
-                Path.Combine(Directory.GetCurrentDirectory(), "Account.json"),
-                AccountPresetsFile
-            };
-
-            foreach (var p in searchPaths)
-            {
-                if (File.Exists(p))
-                {
-                    var json = await File.ReadAllTextAsync(p);
-                    using var doc = JsonDocument.Parse(json);
-                    foreach (var prop in doc.RootElement.EnumerateObject())
-                    {
-                        var unitName = prop.Name;
-                        var elem = prop.Value;
-                        var username = elem.TryGetProperty("username", out var u) ? u.GetString() ?? "" : "";
-                        var password = elem.TryGetProperty("password", out var pwd) ? pwd.GetString() ?? "" : "";
-
-                        if (!string.IsNullOrEmpty(username))
-                        {
-                            result[unitName] = new AccountCredential
-                            {
-                                UnitName = unitName,
-                                Username = username,
-                                Password = password
-                            };
-                        }
-                    }
-                    break;
-                }
-            }
-        }
-        catch { }
-        return result;
-    }
 }

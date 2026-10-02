@@ -19,11 +19,18 @@ public sealed class RequiredUpdateDialog : Window
     private readonly ProgressBar _progressBar;
     private readonly TextBlock _statusText;
     private readonly TextBlock _errorText;
+    private System.Threading.CancellationTokenSource? _cts;
 
     public RequiredUpdateDialog(string message, string downloadUrl, UpdateService? updateService = null)
     {
         _downloadUrl = downloadUrl;
         _updateService = updateService ?? new UpdateService();
+
+        Closing += (_, _) =>
+        {
+            _cts?.Cancel();
+            UpdateService.CleanupIncompleteDownloads();
+        };
 
         Title = "Cập nhật VSR";
         Width = 520;
@@ -124,6 +131,9 @@ public sealed class RequiredUpdateDialog : Window
 
     private async Task StartUpdateAsync()
     {
+        _cts?.Dispose();
+        _cts = new System.Threading.CancellationTokenSource();
+
         _updateButton.IsEnabled = false;
         _updateButton.Content = "Đang cập nhật...";
         _errorText.IsVisible = false;
@@ -153,7 +163,7 @@ public sealed class RequiredUpdateDialog : Window
             });
         });
 
-        var (success, message) = await _updateService.DownloadAndInstallAsync(_downloadUrl, progress);
+        var (success, message) = await _updateService.DownloadAndInstallAsync(_downloadUrl, progress, _cts.Token);
 
         if (success)
         {

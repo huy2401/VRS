@@ -1,0 +1,311 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:VSR.Views"
+        xmlns:models="using:VSR.Models"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="480"
+        x:Class="VSR.Views.ExcelCompareConfigDialog"
+        Title="Cấu hình so sánh Excel"
+        Icon="/Assets/app.ico"
+        Width="680" Height="620"
+        MinWidth="580" MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True"
+        Background="#F8FAFC">
+
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+
+        <Style Selector="Button">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+        </Style>
+
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="#1E40AF"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="18 0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.primary:pointerover">
+            <Setter Property="Background" Value="#1D4ED8"/>
+        </Style>
+
+        <Style Selector="Button.secondary">
+            <Setter Property="Background" Value="#F1F5F9"/>
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14 0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.secondary:pointerover">
+            <Setter Property="Background" Value="#E2E8F0"/>
+        </Style>
+
+        <Style Selector="Button.action-small">
+            <Setter Property="Background" Value="#EFF6FF"/>
+            <Setter Property="Foreground" Value="#1D4ED8"/>
+            <Setter Property="BorderBrush" Value="#BFDBFE"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="10 0"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.action-small:pointerover">
+            <Setter Property="Background" Value="#DBEAFE"/>
+        </Style>
+
+        <Style Selector="Button.delete-btn">
+            <Setter Property="Background" Value="#FEF2F2"/>
+            <Setter Property="Foreground" Value="#DC2626"/>
+            <Setter Property="BorderBrush" Value="#FECACA"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.delete-btn:pointerover">
+            <Setter Property="Background" Value="#FEE2E2"/>
+        </Style>
+
+        <Style Selector="ComboBox">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+
+        <Style Selector="CheckBox">
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#1E293B"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*" Margin="20 16">
+
+        <!-- 1. Header -->
+        <StackPanel Grid.Row="0" Margin="0 0 0 12">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="🔎" FontSize="20" VerticalAlignment="Center"/>
+                <TextBlock Text="CẤU HÌNH SO SÁNH DỮ LIỆU EXCEL" FontSize="16" FontWeight="Bold" Foreground="#1E40AF" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock Text="Chọn các tiêu chí đối chiếu để khớp dòng và thiết lập các cặp cột số liệu cần so sánh" 
+                       FontSize="12" Foreground="#64748B" Margin="28 2 0 0"/>
+        </StackPanel>
+
+        <!-- Main Content Scrollable -->
+        <Grid Grid.Row="1" RowDefinitions="*,Auto">
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Margin="0 0 0 12">
+                <StackPanel Spacing="12">
+                    
+                    <!-- 1. Khu vực chọn tiêu chí (4 Checkbox) -->
+                    <Border Classes="card" Padding="14 12">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="1. Tiêu chí xác định dòng dữ liệu (Cột chuẩn):" FontWeight="SemiBold" FontSize="13" Foreground="#0F172A"/>
+                            <WrapPanel Orientation="Horizontal">
+                                <CheckBox x:Name="ChkStt" Content="STT" Margin="0 0 24 0" IsCheckedChanged="OnCriterionCheckChanged"/>
+                                <CheckBox x:Name="ChkCode" Content="Mã chỉ tiêu" Margin="0 0 24 0" IsCheckedChanged="OnCriterionCheckChanged"/>
+                                <CheckBox x:Name="ChkName" Content="Tên chỉ tiêu" Margin="0 0 24 0" IsCheckedChanged="OnCriterionCheckChanged"/>
+                                <CheckBox x:Name="ChkUnit" Content="Đơn vị tính" Margin="0 0 0 0" IsCheckedChanged="OnCriterionCheckChanged"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Thiết lập tiêu chí so sánh (Cặp cột Bảng dữ liệu <-> Excel khóa) -->
+                    <Border Classes="card" Padding="14 12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="2. Thiết lập tiêu chí so sánh (Khớp dòng):" FontWeight="SemiBold" FontSize="13" Foreground="#0F172A"/>
+                            
+                            <!-- Table Header -->
+                            <Grid ColumnDefinitions="*,32,*" Margin="0 0 0 2">
+                                <Border Grid.Column="0" Background="#EFF6FF" CornerRadius="4" Padding="8 4">
+                                    <TextBlock Text="Bảng dữ liệu" FontWeight="Bold" FontSize="12" Foreground="#1E40AF" HorizontalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="⇄" FontWeight="Bold" FontSize="14" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border Grid.Column="2" Background="#F0FDF4" CornerRadius="4" Padding="8 4">
+                                    <TextBlock Text="Excel" FontWeight="Bold" FontSize="12" Foreground="#16A34A" HorizontalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+
+                            <!-- Dynamic Criteria Rows -->
+                            <ItemsControl x:Name="ItemsComparePairs">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="views:ExcelComparePairItem">
+                                        <Grid ColumnDefinitions="*,32,*" Margin="0 3">
+                                            <!-- Cột bên trái: Cố định theo tiêu chí đã tích, có icon khóa 🔒 -->
+                                            <Border Grid.Column="0" 
+                                                    Background="#F1F5F9" 
+                                                    BorderBrush="#CBD5E1" 
+                                                    BorderThickness="1" 
+                                                    CornerRadius="6" 
+                                                    Height="32" 
+                                                    Padding="10 0">
+                                                <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                                                    <TextBlock Grid.Column="0" 
+                                                               Text="{Binding DisplayName}" 
+                                                               FontWeight="SemiBold" 
+                                                               Foreground="#1E40AF" 
+                                                               VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" 
+                                                               Text="🔒" 
+                                                               FontSize="12" 
+                                                               VerticalAlignment="Center" 
+                                                               ToolTip.Tip="Cột cố định theo tiêu chí đã chọn"/>
+                                                </Grid>
+                                            </Border>
+                                            
+                                            <TextBlock Grid.Column="1" Text="⇄" FontSize="14" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            
+                                            <!-- Cột bên phải: Dropdown chọn cột trong Excel -->
+                                            <ComboBox Grid.Column="2" 
+                                                      ItemsSource="{Binding AvailableExcelColumns}" 
+                                                      SelectedItem="{Binding SelectedExcelColumn}"
+                                                      HorizontalAlignment="Stretch"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- When NO criteria are checked: Free comparison mode notice -->
+                            <Border x:Name="PanelFreeCompareNotice" 
+                                    Background="#F0FDF4" 
+                                    BorderBrush="#BBF7D0" 
+                                    BorderThickness="1" 
+                                    CornerRadius="6" 
+                                    Padding="12" 
+                                    HorizontalAlignment="Stretch" 
+                                    IsVisible="False">
+                                <StackPanel Spacing="4" HorizontalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                        <TextBlock Text="⚡" FontSize="14" Foreground="#16A34A" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Chế độ so sánh tự do (Từ trên xuống)" FontWeight="Bold" FontSize="12" Foreground="#15803D" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Hệ thống sẽ đối chiếu và so sánh số liệu từng dòng theo đúng thứ tự hiển thị từ trên xuống dưới." 
+                                               FontSize="11" Foreground="#166534" TextWrapping="Wrap" TextAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3. Cột so sánh (Cho phép thêm / xóa cột đối chiếu số liệu) -->
+                    <Border Classes="card" Padding="14 12">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="3. Cột so sánh số liệu (Ghép cột dữ liệu):" FontWeight="SemiBold" FontSize="13" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Classes="action-small" Click="OnAddDataColumnPairClick">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="➕" FontSize="11" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Thêm cột so sánh" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            
+                            <!-- Table Header -->
+                            <Grid ColumnDefinitions="*,32,*,36" Margin="0 0 0 2">
+                                <Border Grid.Column="0" Background="#EFF6FF" CornerRadius="4" Padding="8 4">
+                                    <TextBlock Text="Cột trong Bảng dữ liệu" FontWeight="Bold" FontSize="12" Foreground="#1E40AF" HorizontalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="⇄" FontWeight="Bold" FontSize="14" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border Grid.Column="2" Background="#F0FDF4" CornerRadius="4" Padding="8 4">
+                                    <TextBlock Text="Cột trong Excel" FontWeight="Bold" FontSize="12" Foreground="#16A34A" HorizontalAlignment="Center"/>
+                                </Border>
+                                <Border Grid.Column="3"/>
+                            </Grid>
+
+                            <!-- Dynamic Data Column Rows -->
+                            <ItemsControl x:Name="ItemsDataColumnPairs">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="views:ExcelDataColumnPairItem">
+                                        <Grid ColumnDefinitions="*,32,*,36" Margin="0 3">
+                                            <!-- Cột Bảng dữ liệu: Dropdown chọn cột động -->
+                                            <ComboBox Grid.Column="0" 
+                                                      ItemsSource="{Binding AvailableTableColumns}" 
+                                                      SelectedItem="{Binding SelectedTableColumn}"
+                                                      HorizontalAlignment="Stretch">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:ColumnHeaderInfo">
+                                                        <TextBlock Text="{Binding HeaderName}" VerticalAlignment="Center"/>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                            
+                                            <TextBlock Grid.Column="1" Text="⇄" FontSize="14" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            
+                                            <!-- Cột Excel: Dropdown chọn cột Excel -->
+                                            <ComboBox Grid.Column="2" 
+                                                      ItemsSource="{Binding AvailableExcelColumns}" 
+                                                      SelectedItem="{Binding SelectedExcelColumn}"
+                                                      HorizontalAlignment="Stretch"/>
+
+                                            <!-- Nút Xóa dòng -->
+                                            <Button Grid.Column="3" 
+                                                    Classes="delete-btn" 
+                                                    Click="OnDeleteDataColumnPairClick" 
+                                                    Tag="{Binding}" 
+                                                    HorizontalAlignment="Right"
+                                                    ToolTip.Tip="Xóa cột so sánh này">
+                                                <TextBlock Text="✕" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- When no data columns configured -->
+                            <Border x:Name="PanelNoDataColumnsNotice" 
+                                    Background="#FFFBEB" 
+                                    BorderBrush="#FDE68A" 
+                                    BorderThickness="1" 
+                                    CornerRadius="6" 
+                                    Padding="10" 
+                                    HorizontalAlignment="Stretch" 
+                                    IsVisible="False">
+                                <TextBlock Text="⚠️ Chưa cấu hình cột so sánh số liệu. Nhấn 'Thêm cột so sánh' để chọn cặp cột cần đối chiếu." 
+                                           FontSize="11" Foreground="#92400E" HorizontalAlignment="Center"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 4. Footer Buttons -->
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
+                <TextBlock Grid.Column="0" x:Name="TxtInfo" Text="File: demo.xlsx" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <Button Grid.Column="1" Classes="secondary" Click="OnCancelClick" Margin="0 0 10 0" Width="90">
+                    <TextBlock Text="Hủy bỏ" FontWeight="Medium"/>
+                </Button>
+                <Button Grid.Column="2" Classes="primary" Click="OnCompareClick" Width="110">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Text="🔎" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock Text="So sánh" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Grid>
+
+    </Grid>
+</Window>
