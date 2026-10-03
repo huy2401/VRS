@@ -229,19 +229,18 @@ internal static class ReportExcelImporter
 
             int matchedCount = 0;
             var usedExcelIndices = new HashSet<int>();
-            var editableIndicators = indicators.Where(i => i.IsEditable).ToList();
+            var editableIndicators = indicators
+                .Where(i => i.IsEditable && (headers.Count == 0 || headers.Any(h => i.IsCellEditable(h.FldCode))))
+                .ToList();
             var dynamicFlds = headers.Select(h => h.FldCode).ToList();
 
-            // 1. Tự động xóa sạch giá trị của các chỉ tiêu KHÔNG ĐƯỢC PHÉP GHI (không dùng kết quả ghi trong Excel)
-            foreach (var ind in indicators.Where(i => !i.IsEditable))
-            {
-                ind.ClearValues(dynamicFlds);
-            }
-
-            // 2. Xóa sạch giá trị của các chỉ tiêu được ghi trước khi nạp để cập nhật chuẩn xác theo file Excel
+            // Xóa dữ liệu cũ chỉ ở những ô thực sự được phép nhập. Ô IOC điền cứng phải giữ nguyên.
             foreach (var ind in editableIndicators)
             {
-                ind.ClearValues(dynamicFlds);
+                foreach (var fld in dynamicFlds.Where(ind.IsCellEditable))
+                {
+                    ind.SetColumnValue(fld, string.Empty);
+                }
             }
 
             // Pass 1: Khớp theo Mã chỉ tiêu (IndCode) - Ưu tiên số 1, chính xác 100%
@@ -462,7 +461,7 @@ internal static class ReportExcelImporter
 
         foreach (var (fld, val) in values)
         {
-            if (!string.IsNullOrWhiteSpace(fld))
+            if (!string.IsNullOrWhiteSpace(fld) && ind.IsCellEditable(fld))
             {
                 ind.SetColumnValue(fld, val);
             }
@@ -472,8 +471,7 @@ internal static class ReportExcelImporter
         {
             var firstVal = values.Values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? "";
             var targetFld = headers.FirstOrDefault()?.FldCode ?? "FN01";
-            ind.SetColumnValue(targetFld, firstVal);
-            ind.Value = firstVal;
+            if (ind.IsCellEditable(targetFld)) ind.SetColumnValue(targetFld, firstVal);
         }
         else if (headers.Count == 0 && values.Count > 0)
         {

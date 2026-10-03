@@ -1,6 +1,8 @@
+using System;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using VSR.Views.Mobile;
 
 namespace VSR;
 
@@ -18,11 +20,26 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
+            // Nếu truyền cờ --mobile thì mở khung giả lập điện thoại ngay trên máy tính
+            bool runMobile = desktop.Args != null && Array.Exists(desktop.Args, a => a.Equals("--mobile", StringComparison.OrdinalIgnoreCase));
+            if (runMobile)
+            {
+                desktop.MainWindow = new MobileSimulatorWindow();
+            }
+            else
+            {
+                desktop.MainWindow = new MainWindow();
+            }
+
             desktop.Exit += (_, _) =>
             {
                 Services.UpdateService.CleanupIncompleteDownloads();
             };
+        }
+        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
+        {
+            // Điểm khởi chạy chính khi ứng dụng chạy trên nền tảng di động (Android / iOS)
+            singleView.MainView = new MobileMainView();
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -4,9 +4,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <VsrProject Condition="'$(VsrProject)' == ''">../../VSR/VSR.csproj</VsrProject>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../VSR/VSR.csproj" />
+    <ProjectReference Include="$(VsrProject)" />
     <PackageReference Include="Avalonia.Headless" Version="12.1.0" />
   </ItemGroup>
 </Project>

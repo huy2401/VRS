@@ -16,6 +16,8 @@ public class IndicatorItem : ViewModelBase
     private readonly Dictionary<string, string> _conflictingServerValues = new(StringComparer.OrdinalIgnoreCase);
     // Các ô bị thay đổi bởi người dùng khác trong lần lưu vừa rồi (hiển thị viền xanh)
     private readonly HashSet<string> _externallyUpdatedColumns = new(StringComparer.OrdinalIgnoreCase);
+    // Các ô được IOC điền cứng/liên kết dữ liệu. Khóa theo FLD_CODE, chỉ đọc trên UI.
+    private readonly HashSet<string> _readOnlyColumns = new(StringComparer.OrdinalIgnoreCase);
     private string _value = string.Empty;
     private string _matchStatus = string.Empty;
     private bool _isModified;
@@ -157,6 +159,19 @@ public class IndicatorItem : ViewModelBase
     /// Chỉ tiêu được phép nhập liệu: IND_TYPE == "1" (hoặc GROUP_ID == "1" hoặc IsSubInd) và không có công thức khóa
     /// </summary>
     public bool IsEditable => (!IsHeader && !IsCalculated && (IndType == "1" || GroupId == "1")) || IsSubInd;
+
+    /// <summary>Đánh dấu một ô dữ liệu động là chỉ đọc (ví dụ FNC072_S02 LINK_TYPE=2).</summary>
+    public void MarkCellReadOnly(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return;
+        if (_readOnlyColumns.Add(key)) OnPropertyChanged($"ReadOnly_{key}");
+    }
+
+    public bool IsCellReadOnly(string key) =>
+        !string.IsNullOrWhiteSpace(key) && _readOnlyColumns.Contains(key);
+
+    /// <summary>Quyền sửa theo từng ô; ô khóa vẫn có thể nằm trên một hàng nhập liệu bình thường.</summary>
+    public bool IsCellEditable(string key) => IsEditable && !IsCellReadOnly(key);
 
     public Thickness IndentMargin => new(Level * 16, 0, 0, 0);
 

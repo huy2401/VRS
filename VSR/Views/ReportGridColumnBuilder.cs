@@ -190,7 +190,7 @@ internal sealed class ReportGridColumnBuilder
 
                     void RegisterActiveBox(IndicatorItem? item)
                     {
-                        if (item != null && item.IsEditable)
+                        if (item != null && item.IsCellEditable(colKey))
                         {
                             _interaction.ActiveCellBoxes[(item, colKey)] = tb;
                         }
@@ -227,7 +227,7 @@ internal sealed class ReportGridColumnBuilder
                         bool isNum = VietnameseNumberHelper.IsNumericValue(val);
                         var hasConflict = item.HasConflict(colKey);
 
-                        if (!item.IsEditable)
+                        if (!item.IsCellEditable(colKey))
                         {
                             dashText.IsVisible = true;
                             tb.IsVisible = false;
@@ -258,8 +258,8 @@ internal sealed class ReportGridColumnBuilder
                             else if (!string.IsNullOrWhiteSpace(val) && val != "-")
                             {
                                 dashText.Text = val;
-                                dashText.FontWeight = FontWeight.SemiBold;
-                                dashText.Foreground = new SolidColorBrush(Color.Parse("#1E40AF"));
+                                dashText.FontWeight = item.IsCellReadOnly(colKey) ? FontWeight.Normal : FontWeight.SemiBold;
+                                dashText.Foreground = new SolidColorBrush(Color.Parse(item.IsCellReadOnly(colKey) ? "#334155" : "#1E40AF"));
                                 dashText.HorizontalAlignment = isNum ? HorizontalAlignment.Right : HorizontalAlignment.Left;
                                 dashText.Margin = isNum ? new Thickness(0, 0, 8, 0) : new Thickness(8, 0, 0, 0);
                             }
@@ -365,27 +365,17 @@ internal sealed class ReportGridColumnBuilder
                             }
                         }
                         // SelectAll chỉ khi focus từ bàn phím (Tab/Arrow) như Excel;
-                        // Khi focus từ double-click chuột: cursor đặt tại vị trí click, hủy bôi đen mặc định của TextBox
+                        // Khi focus từ double-click chuột, ReportGridInteraction đặt caret tại vị trí click.
                         if (!_interaction.FocusedByMouse)
                         {
                             Dispatcher.UIThread.Post(() => tb.SelectAll());
-                        }
-                        else
-                        {
-                            // Hủy vùng chọn từ double-click mặc định của TextBox sau khi sự kiện PointerPressed xử lý xong
-                            Dispatcher.UIThread.Post(() =>
-                            {
-                                int pos = tb.CaretIndex;
-                                tb.SelectionStart = pos;
-                                tb.SelectionEnd = pos;
-                            }, DispatcherPriority.Background);
                         }
                         _interaction.FocusedByMouse = false;
                     };
 
                     void CommitValue()
                     {
-                        if (container.DataContext is IndicatorItem item && item.IsEditable)
+                        if (container.DataContext is IndicatorItem item && item.IsCellEditable(colKey))
                         {
                             var oldVal = initialValueOnFocus;
                             var rawInput = tb.Text ?? "";
@@ -517,12 +507,6 @@ internal sealed class ReportGridColumnBuilder
                             }
                             // Every double-click enters editing, including an already focused cell.
                             isCellInEditMode = true;
-                            Dispatcher.UIThread.Post(() =>
-                            {
-                                int pos = tb.CaretIndex;
-                                tb.SelectionStart = pos;
-                                tb.SelectionEnd = pos;
-                            }, DispatcherPriority.Background);
                         }
                     }, RoutingStrategies.Tunnel);
 
@@ -657,7 +641,7 @@ internal sealed class ReportGridColumnBuilder
                         else if (e.Key == Key.Delete || (e.Key == Key.Back && !isCellInEditMode && (tb.SelectionEnd - tb.SelectionStart >= (tb.Text?.Length ?? 0))))
                         {
                             e.Handled = true;
-                            if (container.DataContext is IndicatorItem item && item.IsEditable)
+                            if (container.DataContext is IndicatorItem item && item.IsCellEditable(colKey))
                             {
                                 var oldVal = initialValueOnFocus;
                                 isUpdatingFromDataContext = true;

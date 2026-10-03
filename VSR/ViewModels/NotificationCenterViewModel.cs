@@ -35,6 +35,14 @@ public sealed class NotificationCenterViewModel : ViewModelBase
         _notificationLoads.Invalidate();
         _notificationCounts.Invalidate();
         _readNotifications.Invalidate();
+        _selectedNotificationFilterIndex = 0;
+        OnPropertyChanged(nameof(SelectedNotificationFilterIndex));
+        OnPropertyChanged(nameof(IsNotificationUnreadFilterSelected));
+        OnPropertyChanged(nameof(IsNotificationReadFilterSelected));
+        OnPropertyChanged(nameof(NotificationUnreadFilterBg));
+        OnPropertyChanged(nameof(NotificationUnreadFilterFg));
+        OnPropertyChanged(nameof(NotificationReadFilterBg));
+        OnPropertyChanged(nameof(NotificationReadFilterFg));
         IsLoadingNotifications = false;
         UnreadNotificationCount = 0;
         Notifications.Clear();
@@ -239,6 +247,7 @@ public sealed class NotificationCenterViewModel : ViewModelBase
             && filter == SelectedNotificationFilterIndex;
         IsLoadingNotifications = true;
         NotificationStatusMessage = "Đang tải danh sách thông báo...";
+        var reconciliationError = string.Empty;
         try
         {
             if (forceReload)
@@ -283,12 +292,25 @@ public sealed class NotificationCenterViewModel : ViewModelBase
                 }
                 if (olderIds.Count > 0)
                 {
-                    var (marked, markError) = await _notifications.MarkNotificationsAsReadAsync(session, olderIds);
+                    var (_, markError) = await _notifications.MarkNotificationsAsReadAsync(session, olderIds);
                     if (!ReferenceEquals(session, Session)) return;
                     _readNotifications.Invalidate();
                     if (!Current()) return;
-                    if (string.IsNullOrEmpty(markError) && marked == olderIds.Count)
-                        foreach (var item in items.Where(n => olderIds.Contains(n.MsgIdString))) item.MsgStatus = "2";
+                    if (string.IsNullOrEmpty(markError))
+                    {
+                        // Verify the write against IOC, rather than treating an HTTP 200
+                        // or an ambiguous affected-row count as a successful cleanup.
+                        var (remaining, _, verifyError) = await _notifications.FetchNotificationsAsync(session, readType: "1");
+                        if (!Current()) return;
+                        if (string.IsNullOrEmpty(verifyError))
+                        {
+                            items = remaining;
+                            if (items.Any(n => n.IsUnread && olderIds.Contains(n.MsgIdString)))
+                                reconciliationError = "Máy chủ chưa cập nhật hết thông báo cũ. Hãy làm mới để thử lại.";
+                        }
+                        else reconciliationError = verifyError;
+                    }
+                    else reconciliationError = markError;
                 }
                 unread = items.Count(n => n.IsUnread);
             }
@@ -300,10 +322,14 @@ public sealed class NotificationCenterViewModel : ViewModelBase
             }
             Notifications.Clear();
             foreach (var item in items.Where(n => filter != 0 || n.IsUnread)) Notifications.Add(item);
-            if (_notificationCounts.IsCurrent(countVersion) && unread >= 0) UnreadNotificationCount = unread;
+            // This verified list supersedes count requests started before cleanup.
+            if (filter == 0) _notificationCounts.Invalidate();
+            if ((filter == 0 || _notificationCounts.IsCurrent(countVersion)) && unread >= 0) UnreadNotificationCount = unread;
             ApplyNotificationFilter();
             Changed?.Invoke();
-            NotificationStatusMessage = $"Đã tải {Notifications.Count} thông báo (Cập nhật lúc {DateTime.Now:HH:mm:ss})";
+            NotificationStatusMessage = string.IsNullOrEmpty(reconciliationError)
+                ? $"Đã tải {Notifications.Count} thông báo (Cập nhật lúc {DateTime.Now:HH:mm:ss})"
+                : "Chưa dọn được thông báo cũ: " + reconciliationError;
         }
         catch (Exception ex)
         {

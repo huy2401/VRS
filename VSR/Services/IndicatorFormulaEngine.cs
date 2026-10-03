@@ -45,6 +45,8 @@ internal static class IndicatorFormulaEngine
             var colKey = col.FldCode;
             foreach (var ind in orderedIndicators)
             {
+                if (ind.IsCellReadOnly(colKey)) continue;
+
                 if (ind.IsHeader)
                 {
                     ind.SetColumnValue(colKey, "");

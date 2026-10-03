@@ -133,7 +133,7 @@ public class NotificationService
         IEnumerable<string> msgIds)
     {
         if (!session.IsAuthenticated) return (0, "Chưa xác thực phiên đăng nhập");
-        var idList = msgIds.Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
+        var idList = msgIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
         if (idList.Count == 0) return (0, string.Empty);
 
         var user = string.IsNullOrWhiteSpace(session.UserId) ? "221849" : session.UserId;
@@ -174,29 +174,20 @@ public class NotificationService
             }
 
             var respText = await response.Content.ReadAsStringAsync();
-            int updated = idList.Count;
-            try
+            if (IocResponse.IsSessionExpiredResponse(response, respText))
+                return (0, IocResponse.SessionExpiredMessage);
+            using var doc = JsonDocument.Parse(respText);
+            var result = doc.RootElement;
+            if (result.ValueKind == JsonValueKind.Object)
             {
-                using var doc = JsonDocument.Parse(respText);
-                if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("result", out var resProp))
-                {
-                    if (resProp.ValueKind == JsonValueKind.Number && resProp.TryGetInt32(out var cnt))
-                    {
-                        updated = cnt;
-                    }
-                    else if (resProp.ValueKind == JsonValueKind.String && int.TryParse(resProp.GetString(), out var cntParsed))
-                    {
-                        updated = cntParsed;
-                    }
-                }
-                else if (doc.RootElement.ValueKind == JsonValueKind.Number && doc.RootElement.TryGetInt32(out var directCnt))
-                {
-                    updated = directCnt;
-                }
+                if (result.TryGetProperty("error_code", out var errorCode) && errorCode.ToString() != "0")
+                    return (0, "Máy chủ từ chối đánh dấu đã đọc thông báo: " + errorCode);
+                if (!result.TryGetProperty("result", out result))
+                    return (0, "Máy chủ chưa xác nhận cập nhật thông báo.");
             }
-            catch { }
-
-            return (updated, string.Empty);
+            return int.TryParse(result.ToString(), out var updated) && updated >= 0
+                ? (updated, string.Empty)
+                : (0, "Máy chủ chưa xác nhận cập nhật thông báo.");
         }
         catch (Exception ex)
         {

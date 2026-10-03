@@ -20,7 +20,7 @@ internal static class ReportClipboard
             foreach (var key in columns)
             {
                 bool fixedColumn = key is "STT" or "IndCode" or "IndName" or "IndUnit";
-                if (!(fixedColumn ? row.IsSubInd : row.IsEditable)) continue;
+                if (!(fixedColumn ? row.IsSubInd : row.IsCellEditable(key))) continue;
 
                 var oldValue = row.GetColumnValue(key) ?? string.Empty;
                 if (oldValue.Length > 0)
@@ -49,7 +49,7 @@ internal static class ReportClipboard
             {
                 var key = columns[startColumn + c];
                 bool fixedColumn = key is "STT" or "IndCode" or "IndName" or "IndUnit";
-                if (!(fixedColumn ? row.IsSubInd : row.IsEditable)) continue;
+                if (!(fixedColumn ? row.IsSubInd : row.IsCellEditable(key))) continue;
                 var header = headers.FirstOrDefault(h => h.FldCode.Equals(key, StringComparison.OrdinalIgnoreCase));
                 var value = fixedColumn || header?.IsStringColumn == true
                     ? values[c].Trim() : VietnameseNumberHelper.FormatVietnameseNumber(values[c]);

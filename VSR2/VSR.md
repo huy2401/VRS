@@ -471,6 +471,9 @@ dotnet run
 
 ## Cập nhật thông báo khi thao tác báo cáo (30/09/2026)
 
+- Sửa 02/10/2026 (áp dụng cả VSR/VSR2): phân loại thông báo theo sự kiện `ACTION_NAME`, sau đó `ACTION`; chỉ dùng `STATE_ID` khi thiếu sự kiện. `STATE_ID` có thể đã chuyển sang gửi/duyệt do thao tác trên web, nên thông báo cũ **đã trình** vẫn phải đối chiếu với tab **Gửi báo cáo**. Nếu không còn báo cáo tương ứng thì đánh dấu đã đọc qua `ADM023_U07`, tải lại danh sách chưa đọc để xác nhận server đã cập nhật và dùng danh sách xác nhận làm badge. Request đếm bắt đầu trước khi dọn không được ghi đè số mới. Lỗi cập nhật/xác nhận hiển thị rõ và không ẩn thông báo cục bộ. Đổi phiên đăng nhập đưa bộ lọc thông báo về Chưa đọc để chạy đối chiếu.
+- Kiểm thử bổ sung mô phỏng 10 báo cáo đã trình được gửi trên web, giữ một báo cáo còn chờ gửi, phản hồi số cập nhật bằng 0 nhưng đã lưu, server không lưu, lỗi HTTP 200/phiên và request badge về chậm. Bộ regression hỗ trợ chọn VSR2 bằng `-p:VsrProject=../../VSR2/VSR.csproj`.
+
 - Cập nhật 02/10/2026: mỗi báo cáo/kỳ chỉ tính thông báo gần nhất, ưu tiên INPUT_GRANT_ID nếu có. Thông báo đã trình từ Sở và đã duyệt từ Tỉnh không tách theo đơn vị gửi; thông báo cũ chuyển sang đã đọc. Các yêu cầu duyệt cấp dưới vẫn phân biệt đơn vị. Badge nhóm đếm số báo cáo có thông báo mới, không đếm số thông báo.
 
 - Các thao tác hàng loạt đánh dấu đã đọc thông báo liên quan; xuất Excel thực hiện sau khi lưu ZIP thành công, tổng hợp và xử lý đính chính dùng danh sách báo cáo thành công.
@@ -479,3 +482,53 @@ dotnet run
 - Nút × chỉ ghi trạng thái lên máy chủ rồi cập nhật bộ nhớ tại chỗ và huy hiệu; lỗi giữ nguyên thông báo. Đọc tất cả/làm mới tải lại danh sách.
 - Thao tác báo cáo tìm thông báo chưa đọc độc lập với tab thông báo đang xem. Các tác vụ I/O tải thông báo và thao tác báo cáo chạy bất đồng bộ, không khóa giao diện.
 - Regression test bổ sung: × không fetch lại; lỗi × giữ danh sách; thông báo giao cũ được đọc nhưng trình hiện tại được giữ; lỗi API báo cáo không dọn nhầm; tương tác không phụ thuộc danh sách đang hiển thị.
+
+---
+
+## 11. Kiến Trúc & Tiến Độ Phát Triển Phiên Bản Mobile (VSR Mobile / VSR2)
+
+- Giao diện chỉnh sửa mobile (02/10/2026): bỏ tìm kiếm chỉ tiêu, hiển thị trạng thái ngay sau tên đơn vị ở header. Chuyển Hoàn tác, Kỳ trước, Lưu, Trình lãnh đạo và các thao tác tổng hợp vào thanh chức năng dưới header, tự xuống dòng trên màn hình nhỏ. Bỏ thanh nút dưới đáy để dành thêm diện tích cho dữ liệu; các nút vẫn hiển thị theo quyền tài khoản.
+
+> **Mục tiêu**: Xây dựng phiên bản di động (Mobile App) dành cho điện thoại thông minh (Android / iOS) với tên ứng dụng hiển thị là **VSR**, tương thích với hệ thống IOC Hà Tĩnh, kế thừa toàn bộ dịch vụ nghiệp vụ C# hiện hữu.
+
+### 11.1. Lộ Trình Phát Triển 4 Bước
+1. **Bước 1 (Đã hoàn thành - 02/10/2026)**: Đa nền tảng hóa cơ chế bảo mật tài khoản ([`CredentialFileCodec.cs`](file:///d:/VSR/VSR/VSR2/Services/CredentialFileCodec.cs)).
+   - Thay thế việc ép buộc Windows DPAPI bằng cơ chế mã hóa xác thực **AES-256 GCM** chuẩn quốc tế (`aes:v1:`) khi ứng dụng chạy trên Android/iOS/Linux.
+   - Quản lý khóa thiết bị độc lập `.device_key` trong thư mục dữ liệu cục bộ riêng biệt của ứng dụng (Sandbox).
+   - Bảo toàn 100% tính tương thích ngược với DPAPI khi chạy trên hệ điều hành Windows.
+   - Vượt qua toàn bộ 54/54 kiểm tra hồi quy tự động (`PASS 100%`).
+2. **Bước 2 (Đã hoàn thành - 02/10/2026)**: Hỗ trợ vòng đời di động `ISingleViewApplicationLifetime` & Bộ điều khiển `MobileMainView`:
+   - Cấu hình [`App.axaml.cs`](file:///d:/VSR/VSR/VSR2/App.axaml.cs) tự động nhận diện: Khi chạy trên Android / iOS sẽ gán `singleView.MainView = new MobileMainView()`.
+   - Xây dựng thành phần giao diện di động [`Views/Mobile/MobileMainView.axaml`](file:///d:/VSR/VSR/VSR2/Views/Mobile/MobileMainView.axaml) (UserControl) hỗ trợ cả màn hình Đăng nhập di động, Thanh AppBar, Bộ lọc, Danh sách báo cáo dạng Thẻ (Cards), Bottom Navigation Bar theo quyền tài khoản và Drawer/Hộp thoại Modal không phụ thuộc vào `Window.ShowDialog`.
+   - Tạo cửa sổ giả lập [`Views/Mobile/MobileSimulatorWindow.axaml`](file:///d:/VSR/VSR/VSR2/Views/Mobile/MobileSimulatorWindow.axaml) cho phép kiểm tra trực tiếp giao diện điện thoại (412 × 850) ngay trên máy tính bằng lệnh `dotnet run -- --mobile`.
+   - Vượt qua toàn bộ 54/54 kiểm tra hồi quy tự động (`PASS 100%`).
+3. **Bước 3 (Đã hoàn thành - 02/10/2026)**: Hoàn thiện màn hình chi tiết báo cáo và nhập liệu cảm ứng trên điện thoại di động:
+   - **Mô hình dữ liệu ô 2 chiều**: Xây dựng [`Models/IndicatorColumnCell.cs`](file:///d:/VSR/VSR/VSR2/Models/IndicatorColumnCell.cs) và [`Models/IndicatorMobileItem.cs`](file:///d:/VSR/VSR/VSR2/Models/IndicatorMobileItem.cs). Mỗi chỉ tiêu được hiển thị dưới dạng thẻ cảm ứng (Card) với tiêu đề, ĐVT, huy hiệu tính toán tự động `⚙️ Tính` và danh sách các ô nhập liệu theo từng cột số liệu IOC. Tự động chuyển đổi màu nền `#FFFFFF` (ô được nhập) và `#F8FAFC` (ô khóa/tự động tính).
+   - **Tương tác động & Tự động tính công thức**: Khi thay đổi giá trị trong bất kỳ ô nào, hệ thống kích hoạt công cụ tính toán công thức thời gian thực (`RecalculateFormulas`), tự động cập nhật lại các chỉ tiêu tổng và tỷ lệ.
+   - **Bộ điều khiển chi tiết di động**: Xây dựng [`ViewModels/MobileReportDetailViewModel.cs`](file:///d:/VSR/VSR/VSR2/ViewModels/MobileReportDetailViewModel.cs) bao bọc toàn bộ logic của `ReportEditViewModel`:
+     - Tải danh sách chỉ tiêu và header cột động từ API IOC.
+     - Lọc / Tìm kiếm nhanh chỉ tiêu theo tên hoặc mã.
+     - Lấy số liệu kỳ trước (`GetPrePeriodDataAsync`).
+     - Hỗ trợ hoàn tác nhanh thao tác chỉnh sửa gần nhất (`Undo`).
+     - Lưu số liệu lên máy chủ IOC (`SaveAsync`).
+     - Hỗ trợ báo cáo tổng hợp: Chạy tổng hợp số liệu từ các đơn vị cấp dưới (`AggregateAsync`) và tra cứu tiến độ nộp của các đơn vị trực thuộc (`GetAssignedUnitsStatusAsync`).
+     - Trình lãnh đạo phê duyệt (`SubmitToLeaderAsync`).
+   - **Giao diện chi tiết báo cáo**: Xây dựng [`Views/Mobile/MobileReportDetailView.axaml`](file:///d:/VSR/VSR/VSR2/Views/Mobile/MobileReportDetailView.axaml) & [`.cs`](file:///d:/VSR/VSR/VSR2/Views/Mobile/MobileReportDetailView.axaml.cs):
+     - App Bar trên cùng với nút quay lại danh sách `←`, tiêu đề báo cáo, kỳ báo cáo, đơn vị, nút hoàn tác `↩`, nút `📥 Kỳ trước`, nút `⚡ Tổng hợp` và nút `💾 Lưu`.
+     - Thanh trạng thái tiến độ điền (ví dụ: `Đã điền: 15/20 chỉ tiêu`), thanh tiến độ tải/lưu, huy hiệu trạng thái báo cáo và ô tìm kiếm chỉ tiêu nhanh.
+     - Vùng danh sách thẻ chỉ tiêu cảm ứng cuộn dọc mượt mà, phân cấp nhóm cha (`📁 Header`) và nhóm con rõ ràng.
+     - Thanh nút hành động cố định dưới đáy: Nút `🚀 TRÌNH LÃNH ĐẠO` đối với báo cáo nhập liệu; nút `⚡ TỔNG HỢP TỪ CÁC ĐƠN VỊ` và `🏢 Đơn vị` đối với báo cáo tổng hợp.
+     - Hộp thoại Modal `SubmitConfirmOverlay` chuẩn di động xác nhận trình duyệt và cho phép chuyên viên nhập ý kiến trình gửi lên lãnh đạo.
+     - Drawer trượt dưới đáy `UnitsStatusDrawer` hiển thị danh sách và tiến độ nộp báo cáo của các đơn vị trực thuộc (Đã duyệt, Đã gửi, Chưa gửi,...).
+   - **Tích hợp vào luồng ứng dụng chính**: Nhúng `DetailViewPanel` vào [`Views/Mobile/MobileMainView.axaml`](file:///d:/VSR/VSR/VSR2/Views/Mobile/MobileMainView.axaml), mở khi bấm nút "✏️ Nhập / Xem" trên từng thẻ báo cáo và tự động làm mới danh sách khi quay lại.
+   - **Sửa lỗi mobile 02/10/2026**: `MobileMainView` gọi `MainViewModel.InitializeAsync()` khi được gắn vào cây giao diện, đồng bộ vòng đời khởi tạo với bản desktop.
+   - Danh sách mobile dùng cùng cấu trúc nhóm với VSR desktop: màn hình chính chỉ hiển thị **dòng cha/biểu mẫu** cùng số chu kỳ và các badge trạng thái; bấm **Xem các kỳ** mới mở danh sách chu kỳ của biểu mẫu, sau đó mới vào màn hình Nhập/Xem chi tiết. `MobileReports` giữ các group header do `ReportListBuilder` tạo nên vẫn khắc phục được trường hợp API có dữ liệu nhưng mobile hiển thị 0 báo cáo mà không phải flatten toàn bộ chu kỳ ra màn hình chính.
+   - Khi đăng nhập, Trung tâm thông báo đối chiếu thông báo chưa đọc với snapshot báo cáo thực tế của từng tab. Thông báo **đã trình** nhưng báo cáo đã được gửi đi trên web và không còn trong tab **Gửi báo cáo** được tự động đánh dấu đã đọc qua IOC; sau khi dọn xong ứng dụng lấy lại badge chưa đọc từ server để tránh số cũ ghi đè do các request chạy song song.
+   - Màn hình chỉ tiêu mobile dành toàn bộ chiều ngang cho STT + tên chỉ tiêu, đưa ĐVT/badge tự động tính xuống dòng riêng và hiển thị mỗi cột dữ liệu theo bố cục nhãn trên - ô giá trị dưới. Ô chỉ đọc dùng `IsReadOnly` với màu nền sáng thay vì trạng thái disabled xám đậm; quyền sửa được khóa ngay trong `IndicatorColumnCell`.
+   - Bottom Navigation được sinh động từ quyền `AuthSession`. Tài khoản nhập dữ liệu chỉ có **Nhập / Gửi / Theo dõi / Hết hạn**; tab **Hết hạn** dùng cùng quyền với Theo dõi. Tài khoản không có quyền Duyệt/Tổng hợp sẽ không thấy và cũng không thể gọi trực tiếp các tab đó từ ViewModel.
+   - Nút Làm mới/Đăng xuất trên mobile dùng event handler thực thay cho việc bind method vào `Command`. Màn hình chi tiết kiểm tra quyền trước khi sửa, lưu, lấy kỳ trước, trình lãnh đạo hoặc tổng hợp.
+   - Mobile hiển thị `StatusMessage` của quá trình tải danh sách để lỗi API/phiên đăng nhập không bị hiểu nhầm thành danh sách rỗng.
+   - Vượt qua kiểm thử biên dịch và toàn bộ 54/54 kiểm tra hồi quy tự động (`PASS 100%`).
+4. **Bước 4 (Tiếp theo)**: Đóng gói ứng dụng di động cho Android (Khởi tạo project `VSR.Android`, cấu hình `AndroidManifest.xml` với nhãn `VSR`, `MainActivity.cs`, tích hợp Firebase Cloud Messaging / thông báo đẩy nền).
+
+

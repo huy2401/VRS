@@ -104,6 +104,8 @@ public static class IocProcedures
     public const string GetIndicators = "FNC003_P105";
     /// <summary>Lấy dữ liệu chi tiết của báo cáo</summary>
     public const string GetReportData = "FNC003_S202";
+    /// <summary>Lấy cấu hình ô liên kết/điền cứng của biểu mẫu</summary>
+    public const string GetLinkedCells = "FNC072_S02";
     /// <summary>Lưu / cập nhật dữ liệu báo cáo</summary>
     public const string SaveReport = "FNC003_P220";
     /// <summary>Xóa chỉ tiêu khỏi biểu mẫu</summary>

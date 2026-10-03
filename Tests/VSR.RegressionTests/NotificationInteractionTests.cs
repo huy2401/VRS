@@ -32,6 +32,8 @@ internal static class NotificationInteractionTests
         Check(service.Marked.Contains("3") && !service.Marked.Contains("4"), "Obsolete assignment retained or current submission removed");
         Console.WriteLine("PASS: Report reconciliation reads obsolete assignment and retains current submission");
 
+        await WebSubmissionCleanupAsync(session);
+
         service = new Fake();
         center = new NotificationCenterViewModel(service, () => session);
         service.Items.Add(Notice("5", "đã giao", "R"));
@@ -78,6 +80,75 @@ internal static class NotificationInteractionTests
             "Different report periods were merged");
         Console.WriteLine("PASS: Latest report notification is grouped only by name and period, regardless of sender or IDs");
     }
+
+    private static async Task WebSubmissionCleanupAsync(AuthSession session)
+    {
+        var service = new Fake { ReturnedMarkCount = 0 };
+        var reports = new List<ReportItem>();
+        for (var i = 1; i <= 10; i++)
+        {
+            // IOC exposes the original event alongside the report's current state.
+            // A user has sent these reports through the web without reading the notices.
+            var notice = System.Text.Json.JsonSerializer.Deserialize<NotificationItem>(
+                $$"""{"MSG_ID":{{100 + i}},"OBJ_ID":{{i}},"INPUT_GRANT_ID":{{1000 + i}},"OBJ_NAME":"Báo cáo {{i}}","TIME_NAME":"Quý 3/2026","ACTION_NAME":"đã được trình","ACTION":2,"STATE_ID":{{(i % 2 == 0 ? 4 : 3)}},"MSG_STATUS":1}""")!;
+            service.Items.Add(notice);
+            reports.Add(new ReportItem { ObjId = i.ToString(), InputGrantId = (1000 + i).ToString(),
+                ObjName = notice.ObjName!, TimeName = notice.TimeName!, Category = ReportCategoryType.Tracking });
+            Check(notice.GetTargetCategoryIndex(session) == 1, "Current report state redirected an old submission notice away from Submit");
+        }
+        var numericOnly = new NotificationItem { Action = 2, StateId = 4 };
+        Check(numericOnly.GetTargetCategoryIndex(session) == 1, "ACTION fallback was overridden by current STATE_ID");
+        var current = Notice("200", "đã trình", "still-waiting");
+        current.StateId = 2;
+        current.Action = 2;
+        service.Items.Add(current);
+        var center = new NotificationCenterViewModel(service, () => session)
+        {
+            ReportSnapshotLoader = (_, tab) => Task.FromResult((tab == 1
+                ? new List<ReportItem> { new() { ObjId = "still-waiting", TimeName = current.TimeName!, Category = ReportCategoryType.Submit } }
+                : reports, ""))
+        };
+        await center.InitializeForLoginAsync();
+        Check(service.Marked.SetEquals(Enumerable.Range(101, 10).Select(i => i.ToString()))
+            && center.UnreadNotificationCount == 1 && center.Notifications.Single().MsgIdString == "200",
+            "Login failed to clear ten old web-submitted notices or removed the current submission");
+        await center.RefreshNotificationCountAsync();
+        Check(center.UnreadNotificationCount == 1 && service.Items.Count(n => n.IsUnread) == 1,
+            "Server badge restored obsolete notices after cleanup");
+        Console.WriteLine("PASS: Login clears ten web-submitted notices despite newer STATE_ID and ambiguous update count");
+
+        service.PersistMark = false;
+        service.Items[0].MsgStatus = "1";
+        await center.LoadNotificationsListAsync();
+        Check(center.UnreadNotificationCount == 2 && center.Notifications.Any(n => n.MsgIdString == "101")
+            && center.NotificationStatusMessage.Contains("Chưa dọn"), "An unpersisted server write was silently hidden locally");
+        service.Error = "offline";
+        await center.LoadNotificationsListAsync();
+        Check(center.UnreadNotificationCount == 2 && center.NotificationStatusMessage.Contains("offline"),
+            "Cleanup write errors were hidden by the successful load message");
+        Console.WriteLine("PASS: Cleanup verifies server persistence and preserves notices with a visible error on failure");
+
+        var pendingCount = new TaskCompletionSource<int>();
+        service.CountLoader = () => pendingCount.Task;
+        var staleCount = center.RefreshNotificationCountAsync();
+        service.CountLoader = null;
+        service.Error = "";
+        service.PersistMark = true;
+        await center.LoadNotificationsListAsync();
+        pendingCount.SetResult(11);
+        await staleCount;
+        Check(center.UnreadNotificationCount == 1, "A pre-cleanup count request overwrote the verified badge");
+        Console.WriteLine("PASS: Late pre-cleanup count cannot overwrite the verified unread badge");
+
+        foreach (var response in new[] { "{\"error_code\":2}", "<html>login.jsp</html>", "null", "{\"result\":-1}" })
+        {
+            await using var server = new OrganizationServiceTests.LocalRestServer(200, response);
+            var httpSession = new AuthSession { CookieString = "fake", Uuid = "fake", ApiUrl = server.Url };
+            var (_, error) = await new NotificationService().MarkNotificationsAsReadAsync(httpSession, new[] { "101" });
+            Check(error.Length > 0, "HTTP 200 error/invalid response was accepted as a successful notification update");
+        }
+        Console.WriteLine("PASS: Real notification write rejects HTTP 200 session errors and invalid update responses");
+    }
     private static NotificationItem Notice(string id, string action, string obj) => new()
     {
         MsgId = id, ObjId = obj, ObjName = obj, MsgStatus = "1", ActionName = action,
@@ -90,6 +161,9 @@ internal static class NotificationInteractionTests
         public HashSet<string> Marked = new();
         public int Fetches;
         public string Error = "";
+        public int? ReturnedMarkCount;
+        public bool PersistMark = true;
+        public Func<Task<int>>? CountLoader;
         public override Task<(List<NotificationItem> Items, int UnreadCount, string ErrorMessage)> FetchNotificationsAsync(
             AuthSession session, string readType = "1", string dateFrom = "", string dateTo = "", string orgFilter = "-1", string userFilter = "-1")
         {
@@ -101,10 +175,11 @@ internal static class NotificationInteractionTests
             var list = ids.ToList();
             if (Error != "") return Task.FromResult((0, Error));
             Marked.UnionWith(list);
-            foreach (var n in Items.Where(n => list.Contains(n.MsgIdString))) n.MsgStatus = "2";
-            return Task.FromResult((list.Count, ""));
+            if (PersistMark)
+                foreach (var n in Items.Where(n => list.Contains(n.MsgIdString))) n.MsgStatus = "2";
+            return Task.FromResult((ReturnedMarkCount ?? list.Count, ""));
         }
-        public override Task<int> FetchUnreadNotificationCountAsync(AuthSession session) => Task.FromResult(Items.Count(n => n.IsUnread));
+        public override Task<int> FetchUnreadNotificationCountAsync(AuthSession session) => CountLoader?.Invoke() ?? Task.FromResult(Items.Count(n => n.IsUnread));
         public override Task<(bool Success, string ErrorMessage)> SyncNotificationsAsync(AuthSession session) => Task.FromResult((true, ""));
     }
 }

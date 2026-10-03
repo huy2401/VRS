@@ -95,6 +95,10 @@ public sealed class IndicatorReadService
 
             headers = loadedHeaders;
 
+            // 2.5. IOC có thể cấu hình một số ô được điền cứng qua FNC072_S02.
+            // Ví dụ payload 02/10/2026: LINK_TYPE=2, khóa theo IND_ID + ATTR_CODE.
+            var hardLinkedCells = await GetHardLinkedCellsAsync(session, objId, tenantId);
+
             // 3. Resolve submit_type and pre_time_id
             if (string.IsNullOrWhiteSpace(submitType))
             {
@@ -300,6 +304,16 @@ public sealed class IndicatorReadService
                         colVal = ReportValueCodec.ForDisplay(col, colVal);
                     }
 
+                    var hardKey = BuildLinkedCellKey(indId, col.AttrCode);
+                    if (hardLinkedCells.TryGetValue(hardKey, out var linkedContent))
+                    {
+                        if (!string.IsNullOrWhiteSpace(linkedContent))
+                        {
+                            colVal = ReportValueCodec.ForDisplay(col, linkedContent);
+                        }
+                        indItem.MarkCellReadOnly(col.FldCode);
+                    }
+
                     indItem.SetColumnValue(col.FldCode, colVal);
                 }
 
@@ -318,6 +332,41 @@ public sealed class IndicatorReadService
         {
             return (indicators, headers, "", "", "", true, true, false, 400, 65, 180, 110, IocResponse.FormatExceptionError(ex, "Lỗi nạp chỉ tiêu"));
         }
+    }
+
+    private static string BuildLinkedCellKey(string indId, string attrCode) =>
+        $"{IocResponse.NormalizeIdString(indId)}\u001f{(attrCode ?? string.Empty).Trim().ToUpperInvariant()}";
+
+    private static async Task<Dictionary<string, string>> GetHardLinkedCellsAsync(
+        AuthSession session, string objId, string tenantId)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var payload = new RestServicePayload
+        {
+            Func = IocOperations.ExecuteQuery,
+            Params = new List<object?> { "", IocProcedures.GetLinkedCells, null },
+            Fcode = IocFunctionCodes.Fnc003,
+            Uuid = session.Uuid,
+            Options = new List<QueryOption>
+            {
+                new() { Name = "[0]", Value = objId },
+                new() { Name = "[1]", Value = tenantId }
+            }
+        };
+
+        var rows = await IocResponse.ExecuteRestServiceQueryAsync(session, payload);
+        foreach (var row in rows)
+        {
+            var linkType = IocResponse.GetString(row, "LINK_TYPE");
+            if (linkType != "2") continue;
+
+            var indId = IocResponse.NormalizeIdString(IocResponse.GetString(row, IocFields.IndId));
+            var attrCode = IocResponse.GetString(row, IocFields.AttrCode);
+            if (string.IsNullOrWhiteSpace(indId) || string.IsNullOrWhiteSpace(attrCode)) continue;
+
+            result[BuildLinkedCellKey(indId, attrCode)] = IocResponse.GetString(row, "LINK_CONTENT");
+        }
+        return result;
     }
 
     /// <summary>

@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "VSR Mobile Simulator (Điện thoại)": {
+      "commandName": "Project",
+      "commandLineArgs": "--mobile"
+    },
+    "VSR Desktop": {
+      "commandName": "Project"
+    }
+  }
+}

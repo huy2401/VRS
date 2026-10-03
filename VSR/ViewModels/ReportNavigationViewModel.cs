@@ -55,7 +55,16 @@ public sealed class ReportNavigationViewModel : ViewModelBase
                 OnPropertyChanged(nameof(AggregateTabBadgeBackground));
                 OnPropertyChanged(nameof(AggregateTabBadgeBorder));
                 OnPropertyChanged(nameof(AggregateTabBadgeForeground));
-                OnPropertyChanged(nameof(ExpiredTabBackground)); OnPropertyChanged(nameof(CurrentTabTitle));
+                OnPropertyChanged(nameof(ExpiredTabBackground));
+                OnPropertyChanged(nameof(ExpiredTabBorderBrush));
+                OnPropertyChanged(nameof(ExpiredTabBorderThickness));
+                OnPropertyChanged(nameof(ExpiredTabForeground));
+                OnPropertyChanged(nameof(ExpiredTabFontWeight));
+                OnPropertyChanged(nameof(ExpiredTabSubForeground));
+                OnPropertyChanged(nameof(ExpiredTabBadgeBackground));
+                OnPropertyChanged(nameof(ExpiredTabBadgeBorder));
+                OnPropertyChanged(nameof(ExpiredTabBadgeForeground));
+                OnPropertyChanged(nameof(CurrentTabTitle));
                 OnPropertyChanged(nameof(CurrentTabDescription));
                 OnPropertyChanged(nameof(CurrentTabBadgeBackground));
                 OnPropertyChanged(nameof(CurrentTabBadgeForeground));
@@ -118,7 +127,16 @@ public sealed class ReportNavigationViewModel : ViewModelBase
     public string AggregateTabBadgeBorder => (SelectedIndex == 4) ? "#D97706" : "#E2E8F0";
     public string AggregateTabBadgeForeground => (SelectedIndex == 4) ? "#92400E" : "#64748B";
 
+    // Visual state for Tab Báo cáo hết hạn (SelectedIndex == 5)
     public string ExpiredTabBackground => SelectedIndex == 5 ? "#FEF2F2" : "Transparent";
+    public string ExpiredTabBorderBrush => SelectedIndex == 5 ? "#EF4444" : "#E2E8F0";
+    public string ExpiredTabBorderThickness => SelectedIndex == 5 ? "1.5" : "1";
+    public string ExpiredTabForeground => SelectedIndex == 5 ? "#B91C1C" : "#334155";
+    public string ExpiredTabFontWeight => SelectedIndex == 5 ? "Bold" : "Normal";
+    public string ExpiredTabSubForeground => SelectedIndex == 5 ? "#EF4444" : "#94A3B8";
+    public string ExpiredTabBadgeBackground => SelectedIndex == 5 ? "#FEE2E2" : "#F8FAFC";
+    public string ExpiredTabBadgeBorder => SelectedIndex == 5 ? "#EF4444" : "#E2E8F0";
+    public string ExpiredTabBadgeForeground => SelectedIndex == 5 ? "#991B1B" : "#64748B";
     public string CurrentTabTitle => SelectedIndex switch
     {
         0 => "Danh sách nhập báo cáo số liệu",

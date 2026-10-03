@@ -303,25 +303,25 @@
                 
                 <!-- Left Buttons Container -->
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <!-- CHẾ ĐỘ TỔNG HỢP: Button 0: Tổng hợp báo cáo đã duyệt -->
-                    <Button x:Name="AggregateApprovedButton" Classes="primary" Background="#16A34A" Foreground="White" Click="OnAggregateApprovedClick"
-                            IsEnabled="{Binding !IsLoading}"
-                            IsVisible="{Binding IsAggregateCategory}"
-                            ToolTip.Tip="Lấy dữ liệu từ các báo cáo có trạng thái ĐÃ DUYỆT (Status 4) qua API FNC003_P105 và ghi vào báo cáo tổng hợp">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <TextBlock Text="⚡" FontSize="13" VerticalAlignment="Center"/>
-                            <TextBlock Text="Tổng hợp báo cáo đã duyệt" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <!-- CHẾ ĐỘ TỔNG HỢP: Button 1: Tổng hợp tất cả báo cáo -->
+                    <!-- CHẾ ĐỘ TỔNG HỢP: Button 0: Tổng hợp tất cả -->
                     <Button x:Name="AggregateAllButton" Classes="primary" Background="#7C3AED" Foreground="White" Click="OnAggregateAllClick"
                             IsEnabled="{Binding !IsLoading}"
                             IsVisible="{Binding IsAggregateCategory}"
                             ToolTip.Tip="Lấy dữ liệu từ TẤT CẢ các báo cáo (ngoại trừ trạng thái 'Đã giao') qua API FNC003_P105 và ghi vào báo cáo tổng hợp">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="⚡" FontSize="13" VerticalAlignment="Center"/>
-                            <TextBlock Text="Tổng hợp tất cả báo cáo" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="Tổng hợp tất cả" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- CHẾ ĐỘ TỔNG HỢP: Button 1: Tổng hợp đã duyệt -->
+                    <Button x:Name="AggregateApprovedButton" Classes="primary" Background="#16A34A" Foreground="White" Click="OnAggregateApprovedClick"
+                            IsEnabled="{Binding !IsLoading}"
+                            IsVisible="{Binding IsAggregateCategory}"
+                            ToolTip.Tip="Lấy dữ liệu từ các báo cáo có trạng thái ĐÃ DUYỆT (Status 4) qua API FNC003_P105 và ghi vào báo cáo tổng hợp">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <TextBlock Text="⚡" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBlock Text="Tổng hợp đã duyệt" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
@@ -378,14 +378,13 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- CHẾ ĐỘ NHẬP LIỆU: Button 7: Lưu số liệu lên hệ thống IOC -->
+                    <!-- DÙNG CHUNG: Button 7: Lưu dữ liệu lên hệ thống IOC -->
                     <Button x:Name="SaveButton" Classes="primary" Click="OnSaveToServerClick"
                             IsEnabled="{Binding !IsSaving}"
-                            IsVisible="{Binding IsInputCategory}"
                             ToolTip.Tip="Gửi số liệu đã chỉnh sửa lên máy chủ IOC (FNC003_P220)">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="💾" FontSize="13" VerticalAlignment="Center"/>
-                            <TextBlock Text="Lưu số liệu" VerticalAlignment="Center"/>
+                            <TextBlock Text="Lưu dữ liệu" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 

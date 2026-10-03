@@ -329,10 +329,6 @@ public class NotificationItem
     public int GetTargetCategoryIndex(AuthSession? session = null)
     {
         var act = (ActionName ?? "").ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(act))
-        {
-            act = (NotificationSentence ?? "").ToLowerInvariant();
-        }
 
         // 0. Trường hợp HỦY / HỦY GIAO -> Không bỏ vào bất kỳ mục nào (trả về -1), không đánh dấu +mới
         if (act.Contains("hủy") || act.Contains("huy") || act.Contains("hủy giao") || act.Contains("huy giao"))
@@ -364,11 +360,17 @@ public class NotificationItem
             return 3; // Mục 4: Duyệt báo cáo (Tab 3)
         }
 
-        // 2. Kiểm tra theo STATE_ID chuẩn từ API
-        var stateId = StateIdNumber;
-        if (stateId.HasValue && stateId.Value > 0)
+        // ACTION_NAME/ACTION describe the event; STATE_ID can already reflect a
+        // later action performed on the web. Reconcile the event in its original tab.
+        if (act.Contains("trình")) return 1;
+        if (act.Contains("gửi") || act.Contains("chờ duyệt") || act.Contains("cần duyệt") || act.Contains("yêu cầu duyệt")) return 3;
+        if (act.Contains("duyệt") || act.Contains("phê duyệt")) return 2;
+        if (act.Contains("giao") || act.Contains("từ chối") || act.Contains("trả lại") || act.Contains("điều chỉnh") || act.Contains("nhập"))
+            return ResolveInputOrAggregateCategory(session);
+
+        foreach (var eventCode in new[] { ActionNumber, StateIdNumber })
         {
-            switch (stateId.Value)
+            switch (eventCode)
             {
                 case 1: // Đang nhập liệu
                 case 5: // Bị từ chối
@@ -389,52 +391,6 @@ public class NotificationItem
                 case 4: // Báo cáo đã được duyệt / phê duyệt -> Theo dõi trạng thái báo cáo
                     return 2; // Mục 3: Trạng thái báo cáo đã gửi
             }
-        }
-
-        // 3. Kiểm tra theo ACTION mã số từ API
-        var actionNum = ActionNumber;
-        if (actionNum.HasValue && actionNum.Value > 0)
-        {
-            switch (actionNum.Value)
-            {
-                case 1: // Giao việc / yêu cầu nhập liệu
-                case 5: // Từ chối
-                case 8:
-                    return ResolveInputOrAggregateCategory(session);
-
-                case 9: // Đính chính
-                    if (act.Contains("được duyệt") || act.Contains("duyệt"))
-                        return ResolveInputOrAggregateCategory(session);
-                    return 3; // Mục 4: Duyệt báo cáo
-
-                case 2: // Trình lãnh đạo -> Gửi báo cáo
-                    return 1; // Mục 2: Gửi báo cáo
-
-                case 3: // Đã gửi -> Duyệt báo cáo
-                    return 3; // Mục 4: Duyệt báo cáo
-
-                case 4: // Duyệt báo cáo -> Theo dõi trạng thái báo cáo
-                    return 2; // Mục 3: Trạng thái báo cáo đã gửi
-            }
-        }
-
-        // 4. Fallback theo chuỗi ActionName / NotificationSentence
-        // Đã trình -> Gửi báo cáo
-        if (act.Contains("trình"))
-            return 1;
-
-        // Đã gửi / Chờ duyệt / Cần duyệt -> Duyệt báo cáo
-        if (act.Contains("gửi") || act.Contains("chờ duyệt") || act.Contains("cần duyệt") || act.Contains("yêu cầu duyệt"))
-            return 3;
-
-        // Đã duyệt -> Theo dõi trạng thái báo cáo
-        if (act.Contains("duyệt") || act.Contains("phê duyệt"))
-            return 2;
-
-        // Đã giao, Từ chối, Yêu cầu nhập liệu -> Nhập liệu hoặc Tổng hợp
-        if (act.Contains("giao") || act.Contains("từ chối") || act.Contains("trả lại") || act.Contains("điều chỉnh") || act.Contains("nhập"))
-        {
-            return ResolveInputOrAggregateCategory(session);
         }
 
         return 2; // Mặc định chuyển về Mục 3: Trạng thái báo cáo đã gửi

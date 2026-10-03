@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:mobile="using:VSR.Views.Mobile"
+        mc:Ignorable="d" d:DesignWidth="430" d:DesignHeight="890"
+        x:Class="VSR.Views.Mobile.MobileSimulatorWindow"
+        Title="VSR Mobile Simulator (Điện thoại thông minh 412 × 850)"
+        Width="430" Height="890"
+        MinWidth="380" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Background="#0F172A">
+
+    <!-- Khung viền giả lập điện thoại thông minh -->
+    <Border Margin="8" Background="#020617" CornerRadius="36" BorderBrush="#334155" BorderThickness="4" BoxShadow="0 10 30 #50000000">
+        <Grid RowDefinitions="Auto,*,Auto">
+            <!-- Tai thỏ / Loa thoại trên đỉnh -->
+            <Border Grid.Row="0" Height="28" Background="Transparent" HorizontalAlignment="Center">
+                <Border Width="110" Height="18" Background="#0F172A" CornerRadius="9" Margin="0,4,0,0">
+                    <Ellipse Width="8" Height="8" Fill="#1E293B" HorizontalAlignment="Right" Margin="0,0,14,0" />
+                </Border>
+            </Border>
+
+            <!-- Màn hình cảm ứng bên trong -->
+            <Border Grid.Row="1" Margin="4,0,4,4" CornerRadius="24" ClipToBounds="True">
+                <mobile:MobileMainView x:Name="MobileView" />
+            </Border>
+
+            <!-- Thanh vuốt về Home ở đáy -->
+            <Border Grid.Row="2" Height="16" Background="Transparent" HorizontalAlignment="Center">
+                <Border Width="120" Height="4" Background="#475569" CornerRadius="2" Margin="0,0,0,6" />
+            </Border>
+        </Grid>
+    </Border>
+</Window>

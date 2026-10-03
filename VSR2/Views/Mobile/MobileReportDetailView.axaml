@@ -1,0 +1,270 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:VSR.ViewModels"
+             xmlns:models="using:VSR.Models"
+             mc:Ignorable="d" d:DesignWidth="412" d:DesignHeight="850"
+             x:Class="VSR.Views.Mobile.MobileReportDetailView"
+             x:DataType="vm:MobileReportDetailViewModel"
+             Background="#F8FAFC">
+
+    <Grid>
+        <!-- GIAO DIỆN CHÍNH CỦA CHI TIẾT BÁO CÁO -->
+        <Grid RowDefinitions="Auto,Auto,*">
+            <!-- ========================================== -->
+            <!-- 1. APP BAR TRÊN CÙNG                       -->
+            <!-- ========================================== -->
+            <Border Grid.Row="0" Background="#1E3A8A" Padding="12,8" BoxShadow="0 2 8 #20000000">
+                <Grid ColumnDefinitions="Auto,*">
+                    <!-- Nút Quay lại -->
+                    <Button Grid.Column="0" Click="OnBackClicked"
+                            Background="#2563EB" CornerRadius="20" Width="36" Height="36" Padding="0"
+                            Margin="0,0,10,0" ToolTip.Tip="Quay lại danh sách">
+                        <TextBlock Text="←" FontSize="18" FontWeight="Bold" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+
+                    <!-- Tiêu đề báo cáo & Kỳ -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="White"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="#93C5FD"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 2. TIẾN ĐỘ VÀ THANH CHỨC NĂNG -->
+            <Border Grid.Row="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="12,8">
+                <StackPanel Spacing="6">
+                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" Height="3" />
+                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsSaving}" Height="3" Foreground="#16A34A" />
+                    <TextBlock Text="{Binding ProgressText}" FontSize="12" FontWeight="SemiBold" Foreground="#475569" />
+
+                    <!-- Các nút thay thế vùng tìm kiếm; tự xuống hàng trên màn hình nhỏ -->
+                    <WrapPanel Orientation="Horizontal">
+                        <!-- Hoàn tác (Undo) -->
+                        <Button Click="OnUndoClicked"
+                                IsVisible="{Binding CanEdit}"
+                                Background="#334155" Foreground="White"
+                                CornerRadius="8" Width="36" Height="36" Padding="0" Margin="0,0,6,4"
+                                ToolTip.Tip="Hoàn tác chỉnh sửa gần nhất">
+                            <TextBlock Text="↩" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+
+                        <!-- Lấy số liệu kỳ trước (Chỉ áp dụng cho báo cáo nhập liệu) -->
+                        <Button Click="OnGetPrePeriodClicked"
+                                IsVisible="{Binding CanUseInputActions}"
+                                Background="#1E40AF" Foreground="White"
+                                CornerRadius="8" Height="36" Padding="8,6" FontSize="11" FontWeight="SemiBold" Margin="0,0,6,4"
+                                ToolTip.Tip="Lấy số liệu kỳ trước">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Text="📥" FontSize="11" />
+                                <TextBlock Text="Kỳ trước" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Nút Lưu số liệu -->
+                        <Button Click="OnSaveClicked"
+                                IsVisible="{Binding CanEdit}"
+                                Background="#16A34A" Foreground="White"
+                                CornerRadius="8" Height="36" Padding="10,6" FontSize="11" FontWeight="Bold" Margin="0,0,6,4"
+                                ToolTip.Tip="Lưu số liệu lên IOC">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Text="💾" FontSize="11" />
+                                <TextBlock Text="Lưu" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button IsVisible="{Binding CanUseInputActions}" Click="OnSubmitToLeaderClicked"
+                                Height="36" Background="#2563EB" Foreground="White"
+                                CornerRadius="8" Padding="10,6" FontSize="11" FontWeight="Bold" Margin="0,0,6,4">
+                            <TextBlock Text="🚀 Trình lãnh đạo" />
+                        </Button>
+                        <Button IsVisible="{Binding CanUseAggregateActions}" Click="OnViewUnitsStatusClicked"
+                                Height="36" Background="#F1F5F9" Foreground="#334155"
+                                CornerRadius="8" Padding="10,6" FontSize="11" FontWeight="SemiBold" Margin="0,0,6,4">
+                            <TextBlock Text="🏢 Đơn vị" />
+                        </Button>
+                        <Button IsVisible="{Binding CanUseAggregateActions}" Click="OnAggregateClicked"
+                                Height="36" Background="#D97706" Foreground="White"
+                                CornerRadius="8" Padding="10,6" FontSize="11" FontWeight="Bold" Margin="0,0,6,4">
+                            <TextBlock Text="⚡ Tổng hợp" />
+                        </Button>
+                    </WrapPanel>
+
+                    <!-- Thông báo trạng thái / phản hồi kết quả -->
+                    <Border IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            Background="{Binding StatusBackgroundHex}" CornerRadius="6" Padding="8,5">
+                        <TextBlock Text="{Binding StatusMessage}" FontSize="11" Foreground="{Binding StatusForegroundHex}" TextWrapping="Wrap" />
+                    </Border>
+
+                </StackPanel>
+            </Border>
+
+            <!-- ========================================== -->
+            <!-- 3. DANH SÁCH CHỈ TIÊU (FORM NHẬP LIỆU MOBILE) -->
+            <!-- ========================================== -->
+            <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Indicators}" Margin="0,6,0,16">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:IndicatorMobileItem">
+                            <Panel>
+                                <!-- A. DÒNG NHÓM CHA (HEADER) -->
+                                <Border IsVisible="{Binding Item.IsHeader}"
+                                        Background="#EEF2FF" BorderBrush="#C7D2FE" BorderThickness="1"
+                                        CornerRadius="8" Margin="12,8,12,4" Padding="10,8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="📁" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Item.IndName}"
+                                                   FontSize="13" FontWeight="Bold" Foreground="#1E3A8A"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- B. DÒNG CHỈ TIÊU CON / NHẬP LIỆU -->
+                                <Border IsVisible="{Binding !Item.IsHeader}"
+                                        Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                                        CornerRadius="10" Margin="12,4" Padding="12"
+                                        BoxShadow="0 1 4 #08000000">
+                                    <StackPanel Spacing="8">
+                                        <!-- Tên chỉ tiêu chiếm trọn chiều ngang; ĐVT xuống dòng riêng -->
+                                        <StackPanel Spacing="5">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Item.SttDisplay, StringFormat='{}{0}.'}"
+                                                           FontSize="12" FontWeight="Bold" Foreground="#475569"
+                                                           Margin="0,1,6,0"
+                                                           IsVisible="{Binding Item.SttDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Item.IndName}"
+                                                           FontSize="13" FontWeight="SemiBold" Foreground="#0F172A"
+                                                           TextWrapping="Wrap" />
+                                            </Grid>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <Border IsVisible="{Binding Item.IsCalculated}"
+                                                        Background="#F1F5F9" CornerRadius="5" Padding="6,2">
+                                                    <TextBlock Text="⚙️ Tự động tính" FontSize="10" Foreground="#64748B" />
+                                                </Border>
+                                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1"
+                                                        CornerRadius="5" Padding="7,2"
+                                                        IsVisible="{Binding Item.IndUnit, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                    <TextBlock Text="{Binding Item.IndUnit, StringFormat='ĐVT: {0}'}"
+                                                               FontSize="10" Foreground="#475569" />
+                                                </Border>
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <!-- Danh sách các ô nhập theo từng cột số liệu -->
+                                        <ItemsControl ItemsSource="{Binding Cells}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:IndicatorColumnCell">
+                                                    <StackPanel Margin="0,4" Spacing="4">
+                                                        <TextBlock Text="{Binding HeaderName}"
+                                                                   FontSize="11" FontWeight="SemiBold" Foreground="#64748B"
+                                                                   TextWrapping="Wrap" />
+
+                                                        <!-- Readonly vẫn giữ độ tương phản tốt, không dùng trạng thái disabled -->
+                                                        <TextBox Text="{Binding Value, Mode=TwoWay}"
+                                                                 IsReadOnly="{Binding IsReadOnly}"
+                                                                 MinHeight="40" CornerRadius="7" Padding="10,6"
+                                                                 FontSize="15" VerticalContentAlignment="Center"
+                                                                 HorizontalContentAlignment="Right"
+                                                                 Background="{Binding BackgroundHex}"
+                                                                 Foreground="{Binding ForegroundHex}"
+                                                                 BorderBrush="{Binding BorderBrushHex}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </Panel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+        </Grid>
+
+        <!-- ========================================== -->
+        <!-- 5. DIALOG XÁC NHẬN TRÌNH LÃNH ĐẠO          -->
+        <!-- ========================================== -->
+        <Border x:Name="SubmitConfirmOverlay"
+                Background="#B0000000"
+                IsVisible="False"
+                ZIndex="200">
+            <Border Background="White" CornerRadius="16" Margin="24" Padding="20" MaxWidth="380"
+                    VerticalAlignment="Center" BoxShadow="0 8 32 #30000000">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="🚀 Trình Lãnh Đạo Phê Duyệt" FontSize="16" FontWeight="Bold" Foreground="#0F172A" />
+                    <TextBlock Text="Hệ thống sẽ lưu dữ liệu hiện tại và gửi yêu cầu phê duyệt báo cáo lên lãnh đạo đơn vị."
+                               FontSize="13" Foreground="#475569" TextWrapping="Wrap" />
+
+                    <!-- Ý kiến trình duyệt -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Ý kiến gửi kèm (tùy chọn):" FontSize="12" FontWeight="SemiBold" Foreground="#334155" />
+                        <TextBox x:Name="SubmitOpinionBox" Height="70" TextWrapping="Wrap" AcceptsReturn="True"
+                                 CornerRadius="8" PlaceholderText="Nhập nội dung ý kiến hoặc lưu ý gửi lãnh đạo..." />
+                    </StackPanel>
+
+                    <!-- Nút hành động -->
+                    <Grid ColumnDefinitions="*,*">
+                        <Button Click="OnCancelSubmitClicked" Grid.Column="0" Content="Hủy bỏ"
+                                Height="40" Background="#F1F5F9" Foreground="#475569" FontWeight="SemiBold"
+                                CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center" Margin="0,0,6,0" />
+
+                        <Button Click="OnConfirmSubmitClicked" Grid.Column="1" Content="Xác nhận trình"
+                                Height="40" Background="#2563EB" Foreground="White" FontWeight="Bold"
+                                CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center" Margin="6,0,0,0" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- ========================================== -->
+        <!-- 6. DRAWER TIẾN ĐỘ NỘP CỦA CÁC ĐƠN VỊ      -->
+        <!-- ========================================== -->
+        <Border x:Name="UnitsStatusDrawer"
+                Background="#B0000000"
+                IsVisible="False"
+                ZIndex="210">
+            <Border Background="White" CornerRadius="16,16,0,0" VerticalAlignment="Bottom" MaxHeight="600" Padding="16">
+                <Grid RowDefinitions="Auto,*">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                        <TextBlock Grid.Column="0" Text="🏢 Tiến Độ Nộp Của Đơn Vị" FontSize="15" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Click="OnCloseUnitsStatusDrawerClicked" Background="Transparent" Padding="8,4">
+                            <TextBlock Text="✕ Đóng" FontSize="13" Foreground="#64748B" FontWeight="Bold" />
+                        </Button>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" MaxHeight="450">
+                        <ItemsControl x:Name="UnitsStatusList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:AssignedUnitStatus">
+                                    <Border Margin="0,4" Padding="10" Background="#F8FAFC" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="{Binding UnitName}" FontSize="13" FontWeight="SemiBold" Foreground="#0F172A" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding SubmitDate, StringFormat='🕒 Nộp lúc: {0}'}" FontSize="11" Foreground="#64748B"
+                                                           IsVisible="{Binding SubmitDate, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1" Background="{Binding StatusBadgeBackground}"
+                                                    CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StatusStr}" FontSize="10" FontWeight="Bold" Foreground="{Binding StatusBadgeForeground}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Border>
+
+    </Grid>
+
+</UserControl>

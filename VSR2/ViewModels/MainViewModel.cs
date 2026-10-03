@@ -48,6 +48,8 @@ public class MainViewModel : ViewModelBase
     private string _selectedOrgFilter = "Tất cả đơn vị báo cáo";
 
     public ObservableCollection<string> OrgFilters { get; } = new();
+    public ObservableCollection<ReportItem> MobileReports { get; } = new();
+    public ObservableCollection<MobileNavigationItem> MobileNavigationItems { get; } = new();
 
     private List<ReportItem> _allReports = new();
     private readonly UpdateService _updateService = new();
@@ -99,6 +101,7 @@ public class MainViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsTrackingTabVisible));
                 OnPropertyChanged(nameof(IsApprovalTabVisible));
                 OnPropertyChanged(nameof(IsAggregateTabVisible));
+                RebuildMobileNavigationItems();
             }
         }
     }
@@ -172,6 +175,7 @@ public class MainViewModel : ViewModelBase
         _expiredReportsCount = count;
         OnPropertyChanged(nameof(ExpiredReportsCount));
         OnPropertyChanged(nameof(HasExpiredReports));
+        UpdateMobileNavigationBadges();
     }
     private async Task RefreshExpiredCountAsync()
     {
@@ -183,6 +187,7 @@ public class MainViewModel : ViewModelBase
     }
     public void SelectExpiredTab()
     {
+        if (Session?.IsTrackingTabAllowed != true) return;
         if (SelectedNavIndex == 5 && !IsLoadingReports) return;
         SelectedNavIndex = 5;
         _ = SwitchTabAndReloadAsync(5);
@@ -663,6 +668,7 @@ public class MainViewModel : ViewModelBase
         ReportList.CollapsedGroups.Clear();
         _allReports.Clear();
         ReportList.Clear();
+        MobileReports.Clear();
 
         // Cập nhật hiển thị các mục (Tab) theo phân quyền
         OnPropertyChanged(nameof(IsInputTabVisible));
@@ -770,6 +776,7 @@ public class MainViewModel : ViewModelBase
             SetReportSessionExpired(error == IocResponse.SessionExpiredMessage);
             _allReports = new List<ReportItem>();
             ReportList.Clear();
+            MobileReports.Clear();
             _lastFilteredActualReportsCount = 0;
             AvailableReportNames.Clear();
             NotifyCountersChanged();
@@ -945,6 +952,7 @@ public class MainViewModel : ViewModelBase
 
     public void SelectInputTab()
     {
+        if (Session?.IsInputTabAllowed != true) return;
         if (SelectedNavIndex == 0 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 0;
         _ = SwitchTabAndReloadAsync(0);
@@ -952,6 +960,7 @@ public class MainViewModel : ViewModelBase
 
     public void SelectSubmitTab()
     {
+        if (Session?.IsSubmitTabAllowed != true) return;
         if (SelectedNavIndex == 1 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 1;
         _ = SwitchTabAndReloadAsync(1);
@@ -959,6 +968,7 @@ public class MainViewModel : ViewModelBase
 
     public void SelectTrackingTab()
     {
+        if (Session?.IsTrackingTabAllowed != true) return;
         if (SelectedNavIndex == 2 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 2;
         _ = SwitchTabAndReloadAsync(2);
@@ -966,6 +976,7 @@ public class MainViewModel : ViewModelBase
 
     public void SelectApprovalTab()
     {
+        if (Session?.IsApprovalTabAllowed != true) return;
         if (SelectedNavIndex == 3 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 3;
         _ = SwitchTabAndReloadAsync(3);
@@ -973,6 +984,7 @@ public class MainViewModel : ViewModelBase
 
     public void SelectAggregateTab()
     {
+        if (Session?.IsAggregateTabAllowed != true) return;
         if (SelectedNavIndex == 4 && !_isLoadingReports) return; // Debounce / Chặn click lại tab đang chọn
         SelectedNavIndex = 4;
         _ = SwitchTabAndReloadAsync(4);
@@ -1012,7 +1024,57 @@ public class MainViewModel : ViewModelBase
             _trackingNewNotifsSnapshot, ReportList.ExpandedGroups, ReportList.CollapsedGroups);
         _lastFilteredActualReportsCount = result.ActualCount;
         ReportList.ReplaceRows(result.Rows);
+        ReplaceMobileReports(result.Rows);
         NotifyCountersChanged();
+    }
+
+    private void ReplaceMobileReports(IEnumerable<ReportItem> rows)
+    {
+        var rowList = rows.ToList();
+        var groupHeaders = rowList.Where(r => r.IsGroupHeader).ToList();
+        var mobileRows = groupHeaders.Count > 0
+            ? groupHeaders
+            : rowList.Where(r => !r.IsChildRow).ToList();
+
+        MobileReports.Clear();
+        foreach (var report in mobileRows.Distinct())
+            MobileReports.Add(report);
+    }
+
+    private void RebuildMobileNavigationItems()
+    {
+        MobileNavigationItems.Clear();
+        var session = Session;
+        if (session == null) return;
+
+        if (session.IsInputTabAllowed) MobileNavigationItems.Add(new(0, "✏️", "Nhập"));
+        if (session.IsSubmitTabAllowed) MobileNavigationItems.Add(new(1, "🚀", "Gửi"));
+        if (session.IsTrackingTabAllowed)
+        {
+            MobileNavigationItems.Add(new(2, "📊", "Theo dõi"));
+            MobileNavigationItems.Add(new(5, "⏰", "Hết hạn"));
+        }
+        if (session.IsApprovalTabAllowed) MobileNavigationItems.Add(new(3, "🛡️", "Duyệt"));
+        if (session.IsAggregateTabAllowed) MobileNavigationItems.Add(new(4, "⚡", "Tổng hợp"));
+
+        UpdateMobileNavigationBadges();
+    }
+
+    private void UpdateMobileNavigationBadges()
+    {
+        foreach (var item in MobileNavigationItems)
+        {
+            item.BadgeText = item.Index switch
+            {
+                0 => InputTabBadgeText,
+                1 => SubmitTabBadgeText,
+                2 => TrackingTabBadgeText,
+                3 => ApprovalTabBadgeText,
+                4 => AggregateTabBadgeText,
+                5 => ExpiredReportsCount > 0 ? ExpiredReportsCount.ToString() : string.Empty,
+                _ => string.Empty
+            };
+        }
     }
 
     public void NotifyCountersChanged()
@@ -1036,6 +1098,7 @@ public class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasAggregateTabBadge));
         OnPropertyChanged(nameof(CurrentTabTotalCount));
         OnPropertyChanged(nameof(IsEmptyStateVisible));
+        UpdateMobileNavigationBadges();
     }
 
     public void Logout()
@@ -1050,6 +1113,7 @@ public class MainViewModel : ViewModelBase
         ReportList.CollapsedGroups.Clear();
         _allReports.Clear();
         ReportList.Clear();
+        MobileReports.Clear();
         AvailableReportNames.Clear();
         ReportList.NotifySelectionChanged();
         StatusMessage = string.Empty;

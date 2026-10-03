@@ -160,8 +160,14 @@ public class ReportEditViewModel : ViewModelBase
     }
 
     public int TotalCount => AllIndicators.Count;
-    public int EditableCount => AllIndicators.Count(i => i.IsEditable);
-    public int FilledCount => AllIndicators.Count(i => i.IsEditable && !string.IsNullOrWhiteSpace(i.Value));
+    public int EditableCount => AllIndicators.Count(i => i.IsEditable &&
+        (DynamicHeaders.Count == 0 || DynamicHeaders.Any(h => i.IsCellEditable(h.FldCode))));
+    public int FilledCount => AllIndicators.Count(i => i.IsEditable &&
+        (DynamicHeaders.Count == 0
+            ? !string.IsNullOrWhiteSpace(i.Value)
+            : DynamicHeaders.Any(h => i.IsCellEditable(h.FldCode)
+                && !string.IsNullOrWhiteSpace(i.GetColumnValue(h.FldCode))
+                && i.GetColumnValue(h.FldCode) != "-")));
 
     private readonly EditHistory _history = new();
 
@@ -199,8 +205,7 @@ public class ReportEditViewModel : ViewModelBase
     public (int Filled, int Unfilled, int Total) GetCellCounts()
     {
         var editableIndicators = AllIndicators.Where(i => i.IsEditable).ToList();
-        int colsCount = Math.Max(1, DynamicHeaders.Count);
-        int totalCells = editableIndicators.Count * colsCount;
+        int totalCells = 0;
         int filledCells = 0;
 
         foreach (var ind in editableIndicators)
@@ -209,6 +214,8 @@ public class ReportEditViewModel : ViewModelBase
             {
                 foreach (var h in DynamicHeaders)
                 {
+                    if (!ind.IsCellEditable(h.FldCode)) continue;
+                    totalCells++;
                     var val = ind.GetColumnValue(h.FldCode);
                     if (!string.IsNullOrWhiteSpace(val) && val != "-")
                     {
@@ -218,6 +225,7 @@ public class ReportEditViewModel : ViewModelBase
             }
             else
             {
+                totalCells++;
                 if (!string.IsNullOrWhiteSpace(ind.Value) && ind.Value != "-")
                 {
                     filledCells++;
@@ -351,6 +359,7 @@ public class ReportEditViewModel : ViewModelBase
                     bool indMatched = false;
                     foreach (var col in DynamicHeaders)
                     {
+                        if (!ind.IsCellEditable(col.FldCode)) continue;
                         var v = pre.GetColumnValue(col.FldCode);
                         if (ReportValueCodec.HasValue(col, v))
                         {
@@ -483,7 +492,7 @@ public class ReportEditViewModel : ViewModelBase
         var invalidStringValues = AllIndicators
             .Where(indicator => indicator.IsEditable)
             .SelectMany(indicator => DynamicHeaders
-                .Where(header => header.IsStringColumn)
+                .Where(header => header.IsStringColumn && indicator.IsCellEditable(header.FldCode))
                 .Select(header => new
                 {
                     Indicator = indicator,

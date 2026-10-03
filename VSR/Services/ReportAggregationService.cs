@@ -275,6 +275,7 @@ public sealed class ReportAggregationService
                 foreach (var h in headers)
                 {
                     var colKey = h.FldCode;
+                    if (ind.IsCellReadOnly(colKey)) continue;
 
                     // Tìm các giá trị đã thu thập được từ các đơn vị: Khớp chính xác tuyệt đối theo IND_ID hoặc IND_CODE (tránh trùng tên chỉ tiêu giữa các phòng ban)
                     List<string>? rawList = null;

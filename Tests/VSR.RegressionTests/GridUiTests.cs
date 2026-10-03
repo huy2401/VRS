@@ -7,6 +7,7 @@ using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VSR.Models;
+using VSR.Services;
 using VSR.ViewModels;
 using VSR.Views;
 
@@ -53,6 +54,8 @@ internal static class GridUiTests
                 CheckFixedColumnCursors(grid);
                 window.Close();
                 Console.WriteLine("PASS: Editor column builder rebuilds safely and preserves string cell content/cursor");
+                CheckHardLinkedCellIsReadOnly();
+                CheckNumericCellEditing();
             }, CancellationToken.None).ConfigureAwait(false);
         }
         finally
@@ -61,6 +64,132 @@ internal static class GridUiTests
             // for that thread to exit, so always perform disposal on a worker.
             await Task.Run(session.Dispose).ConfigureAwait(false);
         }
+    }
+
+    private static void CheckHardLinkedCellIsReadOnly()
+    {
+        var vm = new ReportEditViewModel(new ReportItem(), new AuthSession());
+        vm.DynamicHeaders.Add(new ColumnHeaderInfo { FldCode = "FC01", AttrCode = "NQ70_01", HeaderName = "Phương pháp", DataType = "String" });
+        vm.DynamicHeaders.Add(new ColumnHeaderInfo { FldCode = "FN01", AttrCode = "NQ70_02", HeaderName = "Giá trị", DataType = "Real" });
+        var row = new IndicatorItem { IndId = "6088943", IndType = "1", GroupId = "1", IndName = "Sản lượng điện" };
+        row.SetColumnValue("FC01", "Tổng sản lượng điện thương phẩm thực tế bán ra");
+        row.SetColumnValue("FN01", "163,143");
+        row.MarkCellReadOnly("FC01");
+        vm.AllIndicators.Add(row);
+        vm.FilteredIndicators.Add(row);
+
+        var grid = new DataGrid { ItemsSource = vm.FilteredIndicators, AutoGenerateColumns = false };
+        for (var i = 0; i < 5; i++) grid.Columns.Add(new DataGridTextColumn());
+        var scroll = new ScrollViewer { Content = grid };
+        var host = new Window { Content = scroll, Width = 1100, Height = 350 };
+        using var interaction = new ReportGridInteraction(host, grid, scroll, () => vm, (_, _) => false, (_, _, _) => { });
+        new ReportGridColumnBuilder(grid, () => vm, interaction).Build();
+        try
+        {
+            host.Show();
+            Dispatcher.UIThread.RunJobs();
+            var readOnlyCell = ((DataGridTemplateColumn)grid.Columns[5]).CellTemplate!.Build(row)!;
+            readOnlyCell.DataContext = row;
+            var readOnlyEditor = readOnlyCell.GetVisualDescendants().OfType<TextBox>().Single();
+            var readOnlyText = readOnlyCell.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text?.Contains("Tổng sản lượng") == true);
+            if (readOnlyEditor.IsVisible || !readOnlyText.IsVisible || row.IsCellEditable("FC01"))
+                throw new InvalidOperationException("Hard-linked IOC cell was still editable or its fixed value was hidden");
+
+            var editableCell = ((DataGridTemplateColumn)grid.Columns[6]).CellTemplate!.Build(row)!;
+            editableCell.DataContext = row;
+            var editableEditor = editableCell.GetVisualDescendants().OfType<TextBox>().Single();
+            if (!editableEditor.IsVisible || !row.IsCellEditable("FN01"))
+                throw new InvalidOperationException("Normal cell beside hard-linked IOC cell became read-only");
+
+            var clear = ReportClipboard.PlanClear(new[] { row }, new[] { "FC01", "FN01" });
+            if (clear.Any(e => e.ColKey == "FC01") || clear.Count(e => e.ColKey == "FN01") != 1)
+                throw new InvalidOperationException("Clear selection did not preserve the hard-linked IOC cell");
+
+            var paste = ReportClipboard.PlanPaste("thay đổi\t200", new[] { row }, new[] { "FC01", "FN01" }, vm.DynamicHeaders.ToList(), 0, 0);
+            if (paste.Edits.Any(e => e.ColKey == "FC01") || paste.Edits.Count(e => e.ColKey == "FN01") != 1)
+                throw new InvalidOperationException("Clipboard paste did not skip the hard-linked IOC cell");
+        }
+        finally { host.Close(); }
+        Console.WriteLine("PASS: IOC hard-linked cell stays visible/read-only while adjacent data remains editable; clear/paste skip the locked cell");
+    }
+
+    private static void CheckNumericCellEditing()
+    {
+        var vm = new ReportEditViewModel(new ReportItem(), new AuthSession());
+        vm.DynamicHeaders.Add(new ColumnHeaderInfo
+        {
+            FldCode = "FN01", HeaderName = "Number", DataType = "Real", DecimalDigits = 4, ColWidth = 180
+        });
+        var row = new IndicatorItem { IndId = "104", IndType = "1", IndName = "Numeric fixture" };
+        row.SetColumnValue("FN01", "104");
+        vm.AllIndicators.Add(row);
+        vm.FilteredIndicators.Add(row);
+        var grid = new DataGrid { ItemsSource = vm.FilteredIndicators, AutoGenerateColumns = false };
+        for (var i = 0; i < 5; i++)
+            grid.Columns.Add(new DataGridTextColumn { Binding = new Avalonia.Data.Binding("IndName") });
+        var scroll = new ScrollViewer { Content = grid };
+        var host = new Window { Content = scroll, Width = 1200, Height = 400 };
+        using var interaction = new ReportGridInteraction(host, grid, scroll, () => vm, (_, _) => false, (_, _, _) => { });
+        new ReportGridColumnBuilder(grid, () => vm, interaction).Build();
+        try
+        {
+            host.Show();
+            Dispatcher.UIThread.RunJobs();
+            var editor = grid.GetVisualDescendants().OfType<TextBox>().Single(t => Equals(t.Tag, "FN01"));
+            foreach (var (original, edit, committed) in new[]
+            {
+                ("104", "104", "104,2"),
+                ("1.104", "1104", "1.104,2"),
+                ("-104", "-104", "-104,2")
+            })
+            {
+                row.SetColumnValue("FN01", original);
+                Dispatcher.UIThread.RunJobs();
+                var end = editor.TranslatePoint(new Point(editor.Bounds.Width - 9, editor.Bounds.Height / 2), host)!.Value;
+                for (var click = 0; click < 2; click++)
+                {
+                    host.MouseDown(end, MouseButton.Left);
+                    host.MouseUp(end, MouseButton.Left);
+                    // The second click must place the caret before the next input,
+                    // even when background dispatcher callbacks have not run yet.
+                    if (click == 0) Dispatcher.UIThread.RunJobs();
+                }
+                if (!editor.IsFocused || editor.CaretIndex != edit.Length || editor.SelectionStart != editor.SelectionEnd)
+                    throw new InvalidOperationException($"Double-click at end of {original} misplaced caret: focused={editor.IsFocused}, caret={editor.CaretIndex}, selection={editor.SelectionStart}:{editor.SelectionEnd}");
+                host.KeyTextInput(",");
+                if (editor.Text != edit + "," || editor.CaretIndex != edit.Length + 1)
+                    throw new InvalidOperationException($"Appending decimal separator changed text/caret: '{editor.Text}', caret={editor.CaretIndex}");
+                Dispatcher.UIThread.RunJobs();
+                host.KeyTextInput("2");
+                Dispatcher.UIThread.RunJobs();
+                if (editor.Text != edit + ",2" || editor.CaretIndex != edit.Length + 2)
+                    throw new InvalidOperationException($"Appending decimal digit failed: '{editor.Text}', caret={editor.CaretIndex}");
+                grid.Focus();
+                if (row.GetColumnValue("FN01") != committed)
+                    throw new InvalidOperationException($"Decimal edit was not committed as {committed}");
+                if (!vm.Undo(out _, out _) || row.GetColumnValue("FN01") != original)
+                    throw new InvalidOperationException("Undo did not restore the original numeric cell");
+                if (!vm.Redo(out _, out _) || row.GetColumnValue("FN01") != committed)
+                    throw new InvalidOperationException("Redo did not restore the decimal edit");
+            }
+
+            row.SetColumnValue("FN01", "104");
+            editor.Focus();
+            Dispatcher.UIThread.RunJobs();
+            host.KeyPress(Key.F2, RawInputModifiers.None, PhysicalKey.F2, null);
+            host.KeyTextInput(",");
+            host.KeyTextInput("2345");
+            host.KeyTextInput("6");
+            host.KeyTextInput(",");
+            host.KeyTextInput("a");
+            if (editor.Text != "104,2345")
+                throw new InvalidOperationException("Keyboard editing or numeric precision/character validation regressed");
+            grid.Focus();
+            if (row.GetColumnValue("FN01") != "104,2345")
+                throw new InvalidOperationException("Keyboard decimal edit was not committed");
+        }
+        finally { host.Close(); }
+        Console.WriteLine("PASS: Double-click places the numeric caret before typing; decimal edits preserve grouping, signs, undo/redo and precision limits");
     }
 
     private static void CheckFixedColumnCursors(DataGrid grid)

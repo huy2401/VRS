@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -45,6 +46,7 @@ internal sealed class ReportGridInteraction : IDisposable
         _autoScrollTimer.Tick += OnAutoScrollTick;
         owner.AddHandler(InputElement.KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         owner.AddHandler(InputElement.PointerPressedEvent, OnCellRangePointerPressed, RoutingStrategies.Tunnel);
+        owner.AddHandler(InputElement.PointerPressedEvent, OnCellEditPointerPressed, RoutingStrategies.Bubble, handledEventsToo: true);
         owner.AddHandler(InputElement.PointerMovedEvent, OnIndicatorsGridPointerMoved, RoutingStrategies.Tunnel);
         owner.AddHandler(InputElement.PointerReleasedEvent, OnIndicatorsGridPointerReleased, RoutingStrategies.Tunnel);
         scrollViewer.AddHandler(ScrollViewer.ScrollChangedEvent, OnGridScrollChanged, RoutingStrategies.Bubble);
@@ -56,6 +58,7 @@ internal sealed class ReportGridInteraction : IDisposable
         _autoScrollTimer.Tick -= OnAutoScrollTick;
         _owner.RemoveHandler(InputElement.KeyDownEvent, OnWindowKeyDown);
         _owner.RemoveHandler(InputElement.PointerPressedEvent, OnCellRangePointerPressed);
+        _owner.RemoveHandler(InputElement.PointerPressedEvent, OnCellEditPointerPressed);
         _owner.RemoveHandler(InputElement.PointerMovedEvent, OnIndicatorsGridPointerMoved);
         _owner.RemoveHandler(InputElement.PointerReleasedEvent, OnIndicatorsGridPointerReleased);
         GridScrollViewer.RemoveHandler(ScrollViewer.ScrollChangedEvent, OnGridScrollChanged);
@@ -107,7 +110,9 @@ internal sealed class ReportGridInteraction : IDisposable
                     {
                         var foundTb = IndicatorsGrid.GetVisualDescendants()
                             .OfType<TextBox>()
-                            .FirstOrDefault(t => t.DataContext == targetItem);
+                            .FirstOrDefault(t => t.DataContext == targetItem
+                                && string.Equals(t.Tag?.ToString(), colKey, StringComparison.OrdinalIgnoreCase)
+                                && t.IsVisible);
                         if (foundTb != null)
                         {
                             foundTb.Focus();
@@ -291,6 +296,27 @@ internal sealed class ReportGridInteraction : IDisposable
                 e.Handled = true;
             }
         }
+    }
+
+    private void OnCellEditPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.ClickCount < 2 || !e.GetCurrentPoint(_owner).Properties.IsLeftButtonPressed) return;
+        var textBox = e.Source as TextBox ?? (e.Source as Visual)?.FindAncestorOfType<TextBox>();
+        if (textBox == null || !textBox.IsFocused || !TryGetCellCoordinates(textBox, out _)) return;
+        if (textBox.DataContext is IndicatorItem item && textBox.Tag is string field
+            && (!item.IsCellEditable(field) || item.HasConflict(field))) return;
+
+        // TextBox's double-click selects a word and can leave CaretIndex at its start.
+        // Hit-test the click after that handler, using the layout of the unformatted
+        // edit text, instead of collapsing the word selection at the wrong end.
+        textBox.UpdateLayout();
+        var presenter = textBox.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault();
+        if (presenter == null) return;
+        int caret = Math.Clamp(presenter.TextLayout.HitTestPoint(e.GetPosition(presenter)).TextPosition,
+            0, textBox.Text?.Length ?? 0);
+        textBox.CaretIndex = caret;
+        textBox.SelectionStart = caret;
+        textBox.SelectionEnd = caret;
     }
 
     private void OnIndicatorsGridPointerMoved(object? sender, PointerEventArgs e)
@@ -599,7 +625,7 @@ internal sealed class ReportGridInteraction : IDisposable
                                    field.Equals("IndName", StringComparison.OrdinalIgnoreCase) || 
                                    field.Equals("IndUnit", StringComparison.OrdinalIgnoreCase))
                 ? item.IsSubInd
-                : item.IsEditable;
+                : item.IsCellEditable(field);
 
             if (isEditableCell)
             {
@@ -863,15 +889,6 @@ internal sealed class ReportGridInteraction : IDisposable
             if (!FocusedByMouse)
             {
                 Dispatcher.UIThread.Post(() => tb.SelectAll());
-            }
-            else
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    int pos = tb.CaretIndex;
-                    tb.SelectionStart = pos;
-                    tb.SelectionEnd = pos;
-                }, DispatcherPriority.Background);
             }
             FocusedByMouse = false;
         }
